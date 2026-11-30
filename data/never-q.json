@@ -1,16 +1,16 @@
 {
-  "generated_at": "2026-11-23T02:35:52.783Z",
+  "generated_at": "2026-11-30T02:36:05.324Z",
   "window_days": 60,
   "region_org_id": 38363,
   "report": "never_q",
   "identity_key": "user_id",
-  "count": 12,
+  "count": 11,
   "data": [
     {
       "pax": "Duck Fart",
       "user_id": "136161",
       "home_region_id": "38363",
-      "bds_attended": 15,
+      "bds_attended": 14,
       "last_attended_date": "2026-11-19",
       "last_attended_ao": "The Show",
       "q_status": "Never Q"
@@ -19,7 +19,7 @@
       "pax": "Coyote",
       "user_id": "130205",
       "home_region_id": "38363",
-      "bds_attended": 12,
+      "bds_attended": 10,
       "last_attended_date": "2026-11-16",
       "last_attended_ao": "The Farm",
       "q_status": "Never Q"
@@ -28,8 +28,17 @@
       "pax": "Preemie",
       "user_id": "134783",
       "home_region_id": "38363",
-      "bds_attended": 7,
-      "last_attended_date": "2026-11-10",
+      "bds_attended": 6,
+      "last_attended_date": "2026-11-24",
+      "last_attended_ao": "The Clocktower",
+      "q_status": "Never Q"
+    },
+    {
+      "pax": "Scott Harmanis",
+      "user_id": "142169",
+      "home_region_id": "25157",
+      "bds_attended": 3,
+      "last_attended_date": "2026-11-24",
       "last_attended_ao": "The Clocktower",
       "q_status": "Never Q"
     },
@@ -46,18 +55,9 @@
       "pax": "Sunshine",
       "user_id": "137332",
       "home_region_id": "38363",
-      "bds_attended": 3,
+      "bds_attended": 2,
       "last_attended_date": "2026-10-06",
       "last_attended_ao": "The Factory",
-      "q_status": "Never Q"
-    },
-    {
-      "pax": "Scott Harmanis",
-      "user_id": "142169",
-      "home_region_id": "25157",
-      "bds_attended": 2,
-      "last_attended_date": "2026-11-17",
-      "last_attended_ao": "The Clocktower",
       "q_status": "Never Q"
     },
     {
@@ -102,15 +102,6 @@
       "home_region_id": "25157",
       "bds_attended": 1,
       "last_attended_date": "2026-10-15",
-      "last_attended_ao": "The Clocktower",
-      "q_status": "Never Q"
-    },
-    {
-      "pax": "Hamburglar",
-      "user_id": "8327",
-      "home_region_id": "25157",
-      "bds_attended": 1,
-      "last_attended_date": "2026-09-29",
       "last_attended_ao": "The Clocktower",
       "q_status": "Never Q"
     }
