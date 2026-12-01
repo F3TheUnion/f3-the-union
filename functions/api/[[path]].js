@@ -6,7 +6,7 @@ const devLoginCode = '000000';
 const categories = ['run', 'walk', 'ruck', 'bike', 'swim'];
 const categorySet = new Set(categories);
 
-const SLACK_INVITE_URL = 'https://join.slack.com/t/f3theunion/shared_invite/zt-3yuik6r2e-jRhoULZd4xxTvot0AO3GAw';
+const SLACK_INVITE_URL = 'https://join.slack.com/t/f3theunion/shared_invite/zt-4is1w2k1u-WWWqzqxAGb3zpoAl~NDhHw';
 
 const DEBUGGING_CHANNEL_ID = 'C03TPUJ5WSV';
 const SITE_Q_CHANNEL_ID = 'C03T6Q9CPDX';
