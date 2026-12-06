@@ -13,8 +13,8 @@
     "generate:thumbs": "node scripts/generate-thumbs.mjs"
   },
   "devDependencies": {
-    "sharp": "^0.35.1",
-    "wrangler": "^4.93.0",
+    "sharp": "^0.35.6",
+    "wrangler": "^4.171.0",
     "xlsx": "^0.18.5"
   }
 }
