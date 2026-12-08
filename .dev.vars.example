@@ -14,3 +14,6 @@ FNG_SLACK_RECHECK_LIMIT=20
 
 # FNG — send all welcome emails to this address instead of the FNG's real email (for testing)
 DEV_EMAIL_OVERRIDE=
+
+# KoG nightly push from the Apps Script (header x-kog-secret)
+KOG_PUSH_SECRET=replace_me

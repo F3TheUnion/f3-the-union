@@ -1,8 +1,7 @@
 # KoG (Kings of the Gloom) rules
 
-These are the 2026 season rules, written out from what the Apps Script scoring code does
-(`.googleAppsScript`, the "KOG - DORMANT" section). The code is the source of truth: if a rule
-changes, change both.
+The 2026 season rules, kept as a record. The Sheet-based scoring code was removed on 2026-12-08;
+from 2027 KoG runs on the site, see `kog-design.md`.
 
 ## Season
 

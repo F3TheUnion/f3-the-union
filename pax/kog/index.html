@@ -3,55 +3,168 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KOG Form</title>
-  <link rel="icon" href="/favicon.ico" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>KoG - Log PreWork, FNGs and Bonuses</title>
+  <link rel="icon" href="crown.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="../../style.css" />
   <link rel="stylesheet" href="/public.css" />
-  <style>
-    body {
-      max-width: 700px;
-    }
-
-    .kog-frame {
-      max-width: 640px;
-    }
-
-    .kog-frame iframe {
-      width: 100%;
-      border: 0;
-    }
-  </style>
-  <style>
-    .top-nav {
-      display: flex;
-      gap: 1.5rem;
-      align-items: center;
-      margin-bottom: 1rem;
-      font-weight: 600;
-      background: #fff;
-    }
-
-    .top-nav a {
-      color: #1f3b6d;
-      text-decoration: none;
-    }
-
-    .top-nav a:hover,
-    .top-nav a:focus {
-      text-decoration: underline;
-    }
-  </style>
+  <link rel="stylesheet" href="kog.css" />
 </head>
 <body>
   <div id="top-nav"></div><script src="/shared/top-nav.js"></script>
-  <h1>KOG</h1>
-    <p class="kog-fallback">
-    If the form does not load, open it here:
-    <a href="/go/forms-2dmfa7" target="_blank" rel="noopener">2026 KoG form</a>
-  </p>
-  <div class="kog-frame">
-    <iframe src="https://docs.google.com/forms/d/e/1FAIpQLSexgSAXVpyaAoPJ8O6dBkc9-FEHSYLprmjVC7eeiLOZ2Tk5Tw/viewform?embedded=true" title="KOG Form" width="640" height="778" frameborder="0" marginheight="0" marginwidth="0">Loading form...</iframe>
+  <h1 id="title">KoG</h1>
+  <div class="kog-links">
+    <a href="scoring.html">Standings</a>
+    <a id="teams-link" class="hidden" href="teams.html">Teams (admin)</a>
   </div>
+
+  <p id="no-season" class="warn hidden">No KoG season is set up yet.</p>
+
+  <section id="log-panel" class="panel hidden">
+    <h2>Log PreWork, an FNG or a Bonus</h2>
+    <form id="log-form">
+      <div class="kinds">
+        <label><input type="radio" name="kind" value="prework" checked /> PreWork</label>
+        <label><input type="radio" name="kind" value="fng" /> FNG</label>
+        <label><input type="radio" name="kind" value="bonus" /> Bonus</label>
+      </div>
+      <div class="form-grid" style="margin-top:0.8rem;">
+        <label>Date <input id="date" type="date" required /></label>
+        <label>Team <select id="team"></select></label>
+        <label id="fng-wrap" class="hidden">FNG's name <input id="fng-name" maxlength="80" /></label>
+        <label id="points-wrap" class="hidden">Points <input id="points" type="number" min="1" max="50" value="1" /></label>
+      </div>
+      <label id="reason-wrap" class="hidden" style="margin-top:0.8rem;">Reason <input id="reason" maxlength="200" placeholder="e.g. M Convo, Kotter: Mouserat" /></label>
+      <div style="margin-top:0.8rem;"><strong>Who</strong><div id="men" class="men"></div></div>
+      <div style="margin-top:0.8rem;"><button type="submit">Log it</button></div>
+      <div id="form-status" class="status"></div>
+    </form>
+  </section>
+
+  <section id="entries-panel" class="panel hidden">
+    <h2>Logged this season</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Date</th><th>Man</th><th>Team</th><th>What</th><th>Logged by</th><th></th></tr></thead>
+        <tbody id="entries-body"></tbody>
+      </table>
+    </div>
+    <div id="entries-status" class="status"></div>
+  </section>
+
+  <script>
+    let me = null;
+    let season = null;
+    let teams = [];
+
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    const $ = (id) => document.getElementById(id);
+
+    async function api(path, options = {}) {
+      const res = await fetch(`/api${path}`, { headers: { 'content-type': 'application/json' }, ...options });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) throw new Error(data.error?.message || 'Something went wrong.');
+      return data;
+    }
+
+    function todayEastern() {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+    }
+
+    function kind() {
+      return document.querySelector('input[name="kind"]:checked').value;
+    }
+
+    function showKindFields() {
+      const k = kind();
+      $('fng-wrap').classList.toggle('hidden', k !== 'fng');
+      $('points-wrap').classList.toggle('hidden', k !== 'bonus');
+      $('reason-wrap').classList.toggle('hidden', k !== 'bonus');
+    }
+
+    function renderMen() {
+      const team = teams.find((t) => t.id === $('team').value);
+      $('men').innerHTML = (team?.members || [])
+        .map((m) => `<label><input type="checkbox" value="${esc(m.id)}" ${m.id === me.id ? 'checked' : ''} /> ${esc(m.f3Name)}</label>`)
+        .join('') || '<em>No one on this team yet.</em>';
+    }
+
+    async function loadEntries() {
+      const data = await api('/kog/entries');
+      $('entries-body').innerHTML = data.entries.map((e) => {
+        const what = e.kind === 'prework' ? 'PreWork' : e.kind === 'fng' ? `FNG: ${esc(e.note)}` : `Bonus +${e.points}: ${esc(e.note)}`;
+        const canDelete = e.loggedById === me.id || me.isAdmin;
+        return `<tr><td>${esc(e.date)}</td><td>${esc(e.pax)}</td><td>${esc(e.team || '')}</td><td>${what}</td><td>${esc(e.loggedBy)}</td>
+          <td>${canDelete ? `<button class="danger small" data-delete="${esc(e.id)}">Delete</button>` : ''}</td></tr>`;
+      }).join('') || '<tr><td colspan="6">Nothing logged yet.</td></tr>';
+    }
+
+    $('entries-body').addEventListener('click', async (event) => {
+      const entryId = event.target.dataset?.delete;
+      if (!entryId || !confirm('Delete this entry?')) return;
+      try {
+        await api(`/kog/entries/${encodeURIComponent(entryId)}`, { method: 'DELETE' });
+        await loadEntries();
+      } catch (err) {
+        $('entries-status').textContent = err.message;
+      }
+    });
+
+    document.querySelectorAll('input[name="kind"]').forEach((el) => el.addEventListener('change', showKindFields));
+    $('team').addEventListener('change', renderMen);
+
+    $('log-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const status = $('form-status');
+      status.className = 'status';
+      const personIds = [...document.querySelectorAll('#men input:checked')].map((el) => el.value);
+      const payload = { seasonId: season.id, kind: kind(), date: $('date').value, personIds };
+      if (payload.kind === 'fng') payload.note = $('fng-name').value;
+      if (payload.kind === 'bonus') {
+        payload.points = Number($('points').value);
+        payload.note = $('reason').value;
+      }
+      try {
+        const data = await api('/kog/entries', { method: 'POST', body: JSON.stringify(payload) });
+        status.textContent = `Logged for ${data.count} ${data.count === 1 ? 'man' : 'men'}.`;
+        $('fng-name').value = '';
+        $('reason').value = '';
+        await loadEntries();
+      } catch (err) {
+        status.className = 'status error';
+        status.textContent = err.message;
+      }
+    });
+
+    (async function init() {
+      try {
+        me = (await api('/me')).person;
+        $('teams-link').classList.toggle('hidden', !me.isAdmin);
+        const data = await api('/kog/season');
+        season = data.season;
+        teams = data.teams;
+        if (!season) {
+          $('no-season').classList.remove('hidden');
+          return;
+        }
+        $('title').textContent = `KoG: ${season.name}`;
+        const today = todayEastern();
+        $('date').min = season.startDate;
+        $('date').max = today < season.endDate ? today : season.endDate;
+        $('date').value = today < season.startDate ? season.startDate : $('date').max;
+        const myTeam = teams.find((t) => t.members.some((m) => m.id === me.id));
+        $('team').innerHTML = teams.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+        if (myTeam) $('team').value = myTeam.id;
+        renderMen();
+        showKindFields();
+        $('log-panel').classList.remove('hidden');
+        $('entries-panel').classList.remove('hidden');
+        await loadEntries();
+      } catch (err) {
+        $('no-season').textContent = err.message;
+        $('no-season').classList.remove('hidden');
+      }
+    })();
+  </script>
 </body>
 </html>
-

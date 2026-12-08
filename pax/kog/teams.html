@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>KoG Teams (admin)</title>
+  <link rel="icon" href="crown.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="../../style.css" />
+  <link rel="stylesheet" href="/public.css" />
+  <link rel="stylesheet" href="kog.css" />
+  <style>
+    .team-card { border: 1px solid #d7dce8; border-radius: 6px; padding: 0.8rem; margin: 0.8rem 0; }
+    .team-head { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+    .team-head input { max-width: 260px; }
+    .row { display: flex; gap: 0.5rem; align-items: end; flex-wrap: wrap; }
+    .row label { flex: 1 1 200px; }
+  </style>
+</head>
+<body>
+  <div id="top-nav"></div><script src="/shared/top-nav.js"></script>
+  <h1>KoG Teams</h1>
+  <div class="kog-links"><a href="./">Log</a><a href="scoring.html">Standings</a></div>
+
+  <section class="panel">
+    <h2>Season</h2>
+    <form id="season-form">
+      <div class="form-grid">
+        <label>Name <input id="season-name" placeholder="2027" required /></label>
+        <label>First Monday <input id="season-start" type="date" required /></label>
+        <label>Last Sunday <input id="season-end" type="date" required /></label>
+      </div>
+      <div class="row" style="margin-top:0.8rem;">
+        <button id="season-save" type="submit">Save season</button>
+        <button id="season-new" class="secondary" type="button">Start a new season</button>
+      </div>
+      <div id="season-status" class="status"></div>
+    </form>
+  </section>
+
+  <section id="teams-panel" class="panel hidden">
+    <h2>Teams</h2>
+    <div class="row">
+      <label>New team <input id="new-team" maxlength="60" /></label>
+      <button id="add-team" type="button">Add team</button>
+    </div>
+    <div class="row" style="margin-top:0.8rem;">
+      <label>Add a man <select id="add-person"></select></label>
+      <label>to team <select id="add-person-team"></select></label>
+      <button id="add-member" type="button">Add</button>
+    </div>
+    <div id="teams-status" class="status"></div>
+    <div id="teams"></div>
+  </section>
+
+  <script>
+    let season = null;
+    let teams = [];
+    let people = [];
+    let bqUsers = [];
+
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    const $ = (id) => document.getElementById(id);
+
+    async function api(path, options = {}) {
+      const res = await fetch(`/api${path}`, { headers: { 'content-type': 'application/json' }, ...options });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) throw new Error(data.error?.message || 'Something went wrong.');
+      return data;
+    }
+
+    function setStatus(el, message, isError) {
+      $(el).className = isError ? 'status error' : 'status';
+      $(el).textContent = message;
+    }
+
+    function applySeason(data) {
+      season = data.season;
+      teams = data.teams;
+      if (season) {
+        $('season-name').value = season.name;
+        $('season-start').value = season.startDate;
+        $('season-end').value = season.endDate;
+      }
+      $('season-save').textContent = season ? 'Save season' : 'Create season';
+      $('season-new').classList.toggle('hidden', !season);
+      $('teams-panel').classList.toggle('hidden', !season);
+      render();
+    }
+
+    function render() {
+      const onTeam = new Set(teams.flatMap((t) => t.members.map((m) => m.id)));
+      $('add-person').innerHTML = people.filter((p) => !onTeam.has(p.id))
+        .map((p) => `<option value="${esc(p.id)}">${esc(p.f3Name)}</option>`).join('');
+      const teamOptions = teams.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+      $('add-person-team').innerHTML = teamOptions;
+
+      const matchedIds = new Set(teams.flatMap((t) => t.members.map((m) => m.f3UserId)).filter(Boolean));
+      $('teams').innerHTML = teams.map((t) => `
+        <div class="team-card">
+          <div class="team-head">
+            <input value="${esc(t.name)}" data-team-name="${esc(t.id)}" maxlength="60" />
+            <button class="small" data-rename="${esc(t.id)}">Rename</button>
+            <button class="small danger" data-delete-team="${esc(t.id)}">Delete team</button>
+            <span>${t.members.length} men</span>
+          </div>
+          <div class="table-wrap" style="margin-top:0.5rem;">
+            <table>
+              <thead><tr><th>Man</th><th>BigQuery match</th><th>Move to</th><th></th></tr></thead>
+              <tbody>
+                ${t.members.map((m) => `
+                  <tr>
+                    <td>${esc(m.f3Name)}${m.f3UserId ? '' : ' <strong class="error">(not matched)</strong>'}</td>
+                    <td><select data-match="${esc(m.id)}">
+                      <option value="">Not matched</option>
+                      ${bqUsers.filter((u) => u.f3UserId === m.f3UserId || (!u.personName && !matchedIds.has(u.f3UserId)))
+                        .map((u) => `<option value="${esc(u.f3UserId)}" ${u.f3UserId === m.f3UserId ? 'selected' : ''}>${esc(u.f3Name)}${u.lastSeen ? ` (last ${esc(u.lastSeen)})` : ''}</option>`).join('')}
+                    </select></td>
+                    <td><select data-move="${esc(m.id)}">${teams.map((o) => `<option value="${esc(o.id)}" ${o.id === t.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></td>
+                    <td><button class="small danger" data-remove="${esc(m.id)}">Remove</button></td>
+                  </tr>`).join('') || '<tr><td colspan="4">No one yet.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>`).join('');
+    }
+
+    async function run(fn, statusEl = 'teams-status') {
+      try {
+        await fn();
+        setStatus(statusEl, '');
+      } catch (err) {
+        setStatus(statusEl, err.message, true);
+      }
+    }
+
+    async function setMember(personId, teamId) {
+      applySeason(await api('/kog/members', { method: 'PUT', body: JSON.stringify({ seasonId: season.id, personId, teamId }) }));
+    }
+
+    $('season-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      run(async () => {
+        const payload = { name: $('season-name').value, startDate: $('season-start').value, endDate: $('season-end').value };
+        applySeason(season
+          ? await api(`/kog/seasons/${encodeURIComponent(season.id)}`, { method: 'PUT', body: JSON.stringify(payload) })
+          : await api('/kog/seasons', { method: 'POST', body: JSON.stringify(payload) }));
+        setStatus('season-status', 'Saved.');
+      }, 'season-status');
+    });
+
+    $('season-new').addEventListener('click', () => {
+      if (!confirm('Start a new season? It becomes the active one, with no teams.')) return;
+      run(async () => {
+        const payload = { name: $('season-name').value, startDate: $('season-start').value, endDate: $('season-end').value };
+        applySeason(await api('/kog/seasons', { method: 'POST', body: JSON.stringify(payload) }));
+        setStatus('season-status', 'New season started.');
+      }, 'season-status');
+    });
+
+    $('add-team').addEventListener('click', () => run(async () => {
+      applySeason(await api('/kog/teams', { method: 'POST', body: JSON.stringify({ seasonId: season.id, name: $('new-team').value }) }));
+      $('new-team').value = '';
+    }));
+
+    $('add-member').addEventListener('click', () => run(async () => {
+      if (!$('add-person').value || !$('add-person-team').value) throw new Error('Choose a man and a team.');
+      await setMember($('add-person').value, $('add-person-team').value);
+    }));
+
+    $('teams').addEventListener('click', (event) => {
+      const d = event.target.dataset || {};
+      if (d.rename) run(async () => {
+        const name = document.querySelector(`[data-team-name="${d.rename}"]`).value;
+        applySeason(await api(`/kog/teams/${encodeURIComponent(d.rename)}`, { method: 'PUT', body: JSON.stringify({ name }) }));
+      });
+      if (d.deleteTeam && confirm('Delete this team?')) run(async () => {
+        applySeason(await api(`/kog/teams/${encodeURIComponent(d.deleteTeam)}`, { method: 'DELETE' }));
+      });
+      if (d.remove && confirm('Take him off his team?')) run(() => setMember(d.remove, null));
+    });
+
+    $('teams').addEventListener('change', (event) => {
+      const d = event.target.dataset || {};
+      if (d.move) run(() => setMember(d.move, event.target.value));
+      if (d.match) run(async () => {
+        await api(`/kog/people/${encodeURIComponent(d.match)}/f3-user-id`, { method: 'PUT', body: JSON.stringify({ f3UserId: event.target.value || null }) });
+        bqUsers = (await api('/kog/bq-users')).users;
+        applySeason(await api(`/kog/season?season=${encodeURIComponent(season.id)}`));
+      });
+    });
+
+    (async function init() {
+      await run(async () => {
+        const me = (await api('/me')).person;
+        if (!me.isAdmin) throw new Error('This page is for admins.');
+        const [peopleData, bqData, seasonData] = await Promise.all([api('/people'), api('/kog/bq-users'), api('/kog/season')]);
+        people = peopleData.people;
+        bqUsers = bqData.users;
+        applySeason(seasonData);
+      }, 'season-status');
+    })();
+  </script>
+</body>
+</html>

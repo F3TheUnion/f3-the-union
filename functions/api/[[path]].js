@@ -60,6 +60,15 @@ export async function onRequest(ctx) {
       return await runFngSlackRecheck(ctx);
     }
 
+    if ((method === 'GET' || method === 'POST') && path === '/kog/attendance') {
+      if (!isKogPushAuthorized(ctx)) return error('FORBIDDEN', 'Invalid KoG secret.', 403);
+      if (method === 'GET') {
+        const season = await activeKogSeason(ctx);
+        return json({ ok: true, season: season ? mapKogSeason(season) : null });
+      }
+      return await kogPushAttendance(ctx);
+    }
+
     if (method === 'GET' && path === '/miles/raw') return await rawMiles(ctx);
     if (method === 'GET' && path === '/miles/summary') return await milesSummary(ctx, url);
     if (method === 'GET' && path === '/miles/exceptions') return await milesExceptions(ctx);
@@ -100,6 +109,11 @@ export async function onRequest(ctx) {
 
     if (method === 'GET' && path === '/fitness-test') return await getFitnessTest(ctx, url);
     if (method === 'PUT' && path === '/fitness-test') return await saveFitnessTest(ctx, person);
+
+    if (segments[0] === 'kog') {
+      const kogResponse = await kogRoute(ctx, person, method, segments.slice(1), url);
+      if (kogResponse) return kogResponse;
+    }
 
     if (method === 'GET' && path === '/fng/entries') return await listFngEntries(ctx, person);
     if (segments[0] === 'fng' && segments[1] === 'entries' && segments[2] && method === 'PUT') {
@@ -1690,4 +1704,476 @@ async function sendFngWelcomeEmail(ctx, entry) {
       .bind(nowIso(), entry.id)
       .run();
   }
+}
+
+// ============================================================================
+// KoG (Kings of the Gloom). Rules and design: docs/kog-design.md
+// ============================================================================
+
+const KOG_BLACKOPS_AO = 'blackops';
+const KOG_CAPS = { attendance: 3, prework: 2 };
+const KOG_KINDS = new Set(['prework', 'fng', 'bonus']);
+
+function isKogPushAuthorized(ctx) {
+  const secret = String(ctx.env.KOG_PUSH_SECRET || '').trim();
+  if (!secret) return false;
+  return (ctx.request.headers.get('x-kog-secret') || '') === secret;
+}
+
+function easternTodayYmd() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+}
+
+function isoWeekday(ymd) {
+  const day = new Date(`${ymd}T00:00:00Z`).getUTCDay();
+  return day === 0 ? 7 : day;
+}
+
+function mondayOf(ymd) {
+  return addDaysYmd(ymd, 1 - isoWeekday(ymd));
+}
+
+function normalizeKogName(name) {
+  return String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function requireText(value, label, max = 200) {
+  const text = String(value ?? '').trim();
+  if (!text) throw new ApiError('VALIDATION_ERROR', `${label} is required.`);
+  if (text.length > max) throw new ApiError('VALIDATION_ERROR', `${label} is too long.`);
+  return text;
+}
+
+async function activeKogSeason(ctx) {
+  return await ctx.env.DB.prepare(
+    'SELECT * FROM kog_seasons WHERE is_active = 1 ORDER BY start_date DESC LIMIT 1',
+  ).first();
+}
+
+async function getKogSeason(ctx, seasonId) {
+  const season = seasonId
+    ? await ctx.env.DB.prepare('SELECT * FROM kog_seasons WHERE id = ?').bind(seasonId).first()
+    : await activeKogSeason(ctx);
+  if (!season) throw new ApiError('NOT_FOUND', 'No KoG season has been set up.', 404);
+  return season;
+}
+
+function mapKogSeason(season) {
+  return {
+    id: season.id,
+    name: season.name,
+    startDate: season.start_date,
+    endDate: season.end_date,
+    isActive: Boolean(season.is_active),
+  };
+}
+
+async function kogRoute(ctx, person, method, rest, url) {
+  const [a, b, c] = rest;
+  if (method === 'GET' && a === 'season' && !b) return await kogSeasonDetail(ctx, url.searchParams.get('season'));
+  if (method === 'GET' && a === 'seasons' && !b) return await kogListSeasons(ctx);
+  if (method === 'GET' && a === 'standings' && !b) {
+    const season = await getKogSeason(ctx, url.searchParams.get('season'));
+    return json({ ok: true, ...(await kogStandings(ctx, season)) });
+  }
+  if (method === 'GET' && a === 'entries' && !b) return await kogListEntries(ctx, url.searchParams.get('season'));
+  if (method === 'POST' && a === 'entries' && !b) return await kogCreateEntries(ctx, person);
+  if (method === 'DELETE' && a === 'entries' && b && !c) return await kogDeleteEntry(ctx, person, b);
+
+  // Admin: seasons, teams, members, BigQuery matching.
+  if (method === 'POST' && a === 'seasons' && !b) { assertAdmin(person); return await kogSaveSeason(ctx, null); }
+  if (method === 'PUT' && a === 'seasons' && b && !c) { assertAdmin(person); return await kogSaveSeason(ctx, b); }
+  if (method === 'POST' && a === 'teams' && !b) { assertAdmin(person); return await kogSaveTeam(ctx, null); }
+  if (method === 'PUT' && a === 'teams' && b && !c) { assertAdmin(person); return await kogSaveTeam(ctx, b); }
+  if (method === 'DELETE' && a === 'teams' && b && !c) { assertAdmin(person); return await kogDeleteTeam(ctx, b); }
+  if (method === 'PUT' && a === 'members' && !b) { assertAdmin(person); return await kogSetMember(ctx); }
+  if (method === 'GET' && a === 'bq-users' && !b) { assertAdmin(person); return await kogListBqUsers(ctx); }
+  if (method === 'PUT' && a === 'people' && b && c === 'f3-user-id') { assertAdmin(person); return await kogSetF3UserId(ctx, b); }
+  return null;
+}
+
+async function kogListSeasons(ctx) {
+  const result = await ctx.env.DB.prepare('SELECT * FROM kog_seasons ORDER BY start_date DESC').all();
+  return json({ ok: true, seasons: result.results.map(mapKogSeason) });
+}
+
+async function kogSeasonDetail(ctx, seasonId) {
+  const season = seasonId
+    ? await ctx.env.DB.prepare('SELECT * FROM kog_seasons WHERE id = ?').bind(seasonId).first()
+    : await activeKogSeason(ctx);
+  if (!season) return json({ ok: true, season: null, teams: [] });
+  const teams = await ctx.env.DB.prepare('SELECT id, name FROM kog_teams WHERE season_id = ? ORDER BY lower(name)')
+    .bind(season.id)
+    .all();
+  const members = await ctx.env.DB.prepare(
+    `SELECT m.team_id, p.id, p.f3_name, p.f3_user_id, u.f3_name AS bq_name
+     FROM kog_members m
+     JOIN people p ON p.id = m.person_id
+     LEFT JOIN kog_bq_users u ON u.f3_user_id = p.f3_user_id
+     WHERE m.season_id = ?
+     ORDER BY lower(p.f3_name)`,
+  )
+    .bind(season.id)
+    .all();
+  const byTeam = {};
+  for (const m of members.results) {
+    (byTeam[m.team_id] ||= []).push({ id: m.id, f3Name: m.f3_name, f3UserId: m.f3_user_id, bqName: m.bq_name });
+  }
+  return json({
+    ok: true,
+    season: mapKogSeason(season),
+    teams: teams.results.map((t) => ({ id: t.id, name: t.name, members: byTeam[t.id] || [] })),
+  });
+}
+
+async function kogSaveSeason(ctx, seasonId) {
+  const input = await body(ctx);
+  const name = requireText(input.name, 'Season name', 80);
+  const startDate = requireDate(input.startDate, 'Start date');
+  const endDate = requireDate(input.endDate, 'End date');
+  if (isoWeekday(startDate) !== 1) throw new ApiError('VALIDATION_ERROR', 'The season must start on a Monday.');
+  if (isoWeekday(endDate) !== 7) throw new ApiError('VALIDATION_ERROR', 'The season must end on a Sunday.');
+  if (endDate < startDate) throw new ApiError('VALIDATION_ERROR', 'The season ends before it starts.');
+  const db = ctx.env.DB;
+  const targetId = seasonId || id();
+  if (seasonId) {
+    const existing = await db.prepare('SELECT id FROM kog_seasons WHERE id = ?').bind(seasonId).first();
+    if (!existing) throw new ApiError('NOT_FOUND', 'Season not found.', 404);
+    await db.prepare('UPDATE kog_seasons SET name = ?, start_date = ?, end_date = ? WHERE id = ?')
+      .bind(name, startDate, endDate, seasonId)
+      .run();
+  } else {
+    // A new season becomes the active one.
+    await db.batch([
+      db.prepare('UPDATE kog_seasons SET is_active = 0'),
+      db.prepare('INSERT INTO kog_seasons (id, name, start_date, end_date, is_active) VALUES (?, ?, ?, ?, 1)')
+        .bind(targetId, name, startDate, endDate),
+    ]);
+  }
+  return await kogSeasonDetail(ctx, targetId);
+}
+
+async function kogSaveTeam(ctx, teamId) {
+  const input = await body(ctx);
+  const name = requireText(input.name, 'Team name', 60);
+  const db = ctx.env.DB;
+  let seasonId;
+  if (teamId) {
+    const team = await db.prepare('SELECT season_id FROM kog_teams WHERE id = ?').bind(teamId).first();
+    if (!team) throw new ApiError('NOT_FOUND', 'Team not found.', 404);
+    seasonId = team.season_id;
+    await db.prepare('UPDATE kog_teams SET name = ? WHERE id = ?').bind(name, teamId).run();
+  } else {
+    seasonId = (await getKogSeason(ctx, input.seasonId)).id;
+    await db.prepare('INSERT INTO kog_teams (id, season_id, name) VALUES (?, ?, ?)').bind(id(), seasonId, name).run();
+  }
+  return await kogSeasonDetail(ctx, seasonId);
+}
+
+async function kogDeleteTeam(ctx, teamId) {
+  const db = ctx.env.DB;
+  const team = await db.prepare('SELECT season_id FROM kog_teams WHERE id = ?').bind(teamId).first();
+  if (!team) throw new ApiError('NOT_FOUND', 'Team not found.', 404);
+  const member = await db.prepare('SELECT 1 FROM kog_members WHERE team_id = ? LIMIT 1').bind(teamId).first();
+  if (member) throw new ApiError('VALIDATION_ERROR', 'Move or remove the team’s men first.');
+  await db.prepare('DELETE FROM kog_teams WHERE id = ?').bind(teamId).run();
+  return await kogSeasonDetail(ctx, team.season_id);
+}
+
+async function kogSetMember(ctx) {
+  const input = await body(ctx);
+  const season = await getKogSeason(ctx, input.seasonId);
+  const person = await getActivePerson(ctx, String(input.personId || ''));
+  const db = ctx.env.DB;
+  if (!input.teamId) {
+    await db.prepare('DELETE FROM kog_members WHERE season_id = ? AND person_id = ?').bind(season.id, person.id).run();
+  } else {
+    const team = await db.prepare('SELECT id FROM kog_teams WHERE id = ? AND season_id = ?').bind(input.teamId, season.id).first();
+    if (!team) throw new ApiError('VALIDATION_ERROR', 'Choose a team in this season.');
+    await db.prepare(
+      `INSERT INTO kog_members (season_id, person_id, team_id) VALUES (?, ?, ?)
+       ON CONFLICT (season_id, person_id) DO UPDATE SET team_id = excluded.team_id`,
+    )
+      .bind(season.id, person.id, team.id)
+      .run();
+    if (!person.f3_user_id) await kogAutoMatch(ctx, [person]);
+  }
+  return await kogSeasonDetail(ctx, season.id);
+}
+
+async function kogListBqUsers(ctx) {
+  const result = await ctx.env.DB.prepare(
+    `SELECT u.f3_user_id, u.f3_name, u.last_seen, p.f3_name AS person_name
+     FROM kog_bq_users u LEFT JOIN people p ON p.f3_user_id = u.f3_user_id
+     ORDER BY lower(u.f3_name)`,
+  ).all();
+  return json({
+    ok: true,
+    users: result.results.map((u) => ({ f3UserId: u.f3_user_id, f3Name: u.f3_name, lastSeen: u.last_seen, personName: u.person_name })),
+  });
+}
+
+async function kogSetF3UserId(ctx, personId) {
+  const input = await body(ctx);
+  const person = await getActivePerson(ctx, personId);
+  const f3UserId = input.f3UserId ? String(input.f3UserId) : null;
+  const db = ctx.env.DB;
+  if (f3UserId) {
+    const known = await db.prepare('SELECT 1 FROM kog_bq_users WHERE f3_user_id = ?').bind(f3UserId).first();
+    if (!known) throw new ApiError('VALIDATION_ERROR', 'That BigQuery user is not known yet.');
+    const taken = await db.prepare('SELECT f3_name FROM people WHERE f3_user_id = ? AND id <> ?').bind(f3UserId, person.id).first();
+    if (taken) throw new ApiError('VALIDATION_ERROR', `That BigQuery user is already matched to ${taken.f3_name}.`);
+  }
+  await db.prepare('UPDATE people SET f3_user_id = ?, updated_at = ? WHERE id = ?').bind(f3UserId, nowIso(), person.id).run();
+  return json({ ok: true });
+}
+
+// Give each person without a BigQuery id the one whose name matches theirs, if exactly one does.
+async function kogAutoMatch(ctx, people) {
+  if (!people.length) return 0;
+  const db = ctx.env.DB;
+  const users = (await db.prepare(
+    'SELECT u.f3_user_id, u.f3_name FROM kog_bq_users u WHERE NOT EXISTS (SELECT 1 FROM people p WHERE p.f3_user_id = u.f3_user_id)',
+  ).all()).results;
+  const byName = {};
+  for (const u of users) (byName[normalizeKogName(u.f3_name)] ||= []).push(u.f3_user_id);
+  const statements = [];
+  for (const p of people) {
+    const ids = byName[normalizeKogName(p.f3_name)];
+    if (ids && ids.length === 1) {
+      statements.push(db.prepare('UPDATE people SET f3_user_id = ?, updated_at = ? WHERE id = ? AND f3_user_id IS NULL').bind(ids[0], nowIso(), p.id));
+      delete byName[normalizeKogName(p.f3_name)];
+    }
+  }
+  if (statements.length) await db.batch(statements);
+  return statements.length;
+}
+
+async function kogListEntries(ctx, seasonId) {
+  const season = await getKogSeason(ctx, seasonId);
+  const result = await ctx.env.DB.prepare(
+    `SELECT e.id, e.entry_date, e.kind, e.points, e.note, e.created_at, e.created_by_person_id,
+            p.f3_name AS pax, c.f3_name AS logged_by, t.name AS team
+     FROM kog_entries e
+     JOIN people p ON p.id = e.person_id
+     JOIN people c ON c.id = e.created_by_person_id
+     LEFT JOIN kog_members m ON m.season_id = e.season_id AND m.person_id = e.person_id
+     LEFT JOIN kog_teams t ON t.id = m.team_id
+     WHERE e.season_id = ? AND e.deleted_at IS NULL
+     ORDER BY e.entry_date DESC, e.created_at DESC`,
+  )
+    .bind(season.id)
+    .all();
+  return json({
+    ok: true,
+    entries: result.results.map((e) => ({
+      id: e.id,
+      date: e.entry_date,
+      kind: e.kind,
+      points: e.points,
+      note: e.note,
+      pax: e.pax,
+      team: e.team,
+      loggedBy: e.logged_by,
+      loggedById: e.created_by_person_id,
+      createdAt: e.created_at,
+    })),
+  });
+}
+
+async function kogCreateEntries(ctx, actor) {
+  const input = await body(ctx);
+  const season = await getKogSeason(ctx, input.seasonId);
+  const kind = String(input.kind || '');
+  if (!KOG_KINDS.has(kind)) throw new ApiError('VALIDATION_ERROR', 'Choose PreWork, FNG or Bonus.');
+  const date = requireDate(input.date);
+  if (date < season.start_date || date > season.end_date) {
+    throw new ApiError('VALIDATION_ERROR', `The date must be in the season (${season.start_date} to ${season.end_date}).`);
+  }
+  if (date > easternTodayYmd()) throw new ApiError('VALIDATION_ERROR', 'The date can’t be in the future.');
+  let points = 1;
+  let note = null;
+  if (kind === 'fng') note = requireText(input.note, 'The FNG’s name', 80);
+  if (kind === 'bonus') {
+    points = Number(input.points);
+    if (!Number.isInteger(points) || points < 1 || points > 50) throw new ApiError('VALIDATION_ERROR', 'Bonus points must be a whole number from 1 to 50.');
+    note = requireText(input.note, 'The reason', 200);
+  }
+  const personIds = [...new Set(Array.isArray(input.personIds) ? input.personIds.map(String) : [])];
+  if (!personIds.length) throw new ApiError('VALIDATION_ERROR', 'Choose at least one man.');
+  const db = ctx.env.DB;
+  const placeholders = personIds.map(() => '?').join(',');
+  const members = await db.prepare(
+    `SELECT person_id FROM kog_members WHERE season_id = ? AND person_id IN (${placeholders})`,
+  )
+    .bind(season.id, ...personIds)
+    .all();
+  if (members.results.length !== personIds.length) throw new ApiError('VALIDATION_ERROR', 'Everyone must be on a team this season.');
+  await db.batch(personIds.map((personId) => db.prepare(
+    `INSERT INTO kog_entries (id, season_id, person_id, entry_date, kind, points, note, created_by_person_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).bind(id(), season.id, personId, date, kind, points, note, actor.id)));
+  return json({ ok: true, count: personIds.length });
+}
+
+async function kogDeleteEntry(ctx, actor, entryId) {
+  const entry = await ctx.env.DB.prepare('SELECT created_by_person_id FROM kog_entries WHERE id = ? AND deleted_at IS NULL')
+    .bind(entryId)
+    .first();
+  if (!entry) throw new ApiError('NOT_FOUND', 'Entry not found.', 404);
+  if (entry.created_by_person_id !== actor.id && !actor.is_admin) {
+    throw new ApiError('FORBIDDEN', 'Only the man who logged it or an admin can delete it.', 403);
+  }
+  await ctx.env.DB.prepare('UPDATE kog_entries SET deleted_at = ? WHERE id = ?').bind(nowIso(), entryId).run();
+  return json({ ok: true });
+}
+
+// Nightly push from the Apps Script: { attendance: [{ userId, f3Name, date, ao }], users: [{ userId, f3Name, lastSeen }] }
+async function kogPushAttendance(ctx) {
+  const input = await body(ctx);
+  const db = ctx.env.DB;
+  const statements = [];
+
+  const users = Array.isArray(input.users) ? input.users : [];
+  for (let i = 0; i < users.length; i += 30) {
+    const chunk = users.slice(i, i + 30).filter((u) => u && u.userId && u.f3Name);
+    if (!chunk.length) continue;
+    statements.push(db.prepare(
+      `INSERT INTO kog_bq_users (f3_user_id, f3_name, last_seen) VALUES ${chunk.map(() => '(?, ?, ?)').join(',')}
+       ON CONFLICT (f3_user_id) DO UPDATE SET f3_name = excluded.f3_name, last_seen = excluded.last_seen`,
+    ).bind(...chunk.flatMap((u) => [String(u.userId), String(u.f3Name), u.lastSeen ? String(u.lastSeen).slice(0, 10) : null])));
+  }
+
+  const season = await activeKogSeason(ctx);
+  let attendanceRows = 0;
+  if (season) {
+    const seen = new Set();
+    const rows = [];
+    for (const r of Array.isArray(input.attendance) ? input.attendance : []) {
+      const date = String(r?.date || '').slice(0, 10);
+      if (!r?.userId || !r?.ao || date < season.start_date || date > season.end_date) continue;
+      const key = `${r.userId}|${date}|${r.ao}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rows.push([season.id, String(r.userId), date, String(r.ao), r.f3Name ? String(r.f3Name) : null]);
+    }
+    attendanceRows = rows.length;
+    statements.push(db.prepare('DELETE FROM kog_attendance WHERE season_id = ?').bind(season.id));
+    for (let i = 0; i < rows.length; i += 20) {
+      const chunk = rows.slice(i, i + 20);
+      statements.push(db.prepare(
+        `INSERT INTO kog_attendance (season_id, f3_user_id, event_date, ao_name, f3_name) VALUES ${chunk.map(() => '(?, ?, ?, ?, ?)').join(',')}`,
+      ).bind(...chunk.flat()));
+    }
+  }
+  if (statements.length) await db.batch(statements);
+
+  let matched = 0;
+  if (season) {
+    const unmatched = await db.prepare(
+      `SELECT p.id, p.f3_name FROM kog_members m JOIN people p ON p.id = m.person_id
+       WHERE m.season_id = ? AND p.f3_user_id IS NULL`,
+    )
+      .bind(season.id)
+      .all();
+    matched = await kogAutoMatch(ctx, unmatched.results);
+  }
+
+  return json({
+    ok: true,
+    users: users.length,
+    attendanceRows,
+    matched,
+    standings: season ? await kogStandings(ctx, season) : null,
+  });
+}
+
+async function kogStandings(ctx, season) {
+  const db = ctx.env.DB;
+  const today = easternTodayYmd();
+  const [teamsResult, membersResult, attendanceResult, entriesResult] = await db.batch([
+    db.prepare('SELECT id, name FROM kog_teams WHERE season_id = ?').bind(season.id),
+    db.prepare(
+      `SELECT m.team_id, p.id, p.f3_name, p.f3_user_id FROM kog_members m JOIN people p ON p.id = m.person_id
+       WHERE m.season_id = ?`,
+    ).bind(season.id),
+    db.prepare(
+      `SELECT a.f3_user_id, a.event_date, a.ao_name FROM kog_attendance a
+       JOIN people p ON p.f3_user_id = a.f3_user_id
+       JOIN kog_members m ON m.person_id = p.id AND m.season_id = a.season_id
+       WHERE a.season_id = ?`,
+    ).bind(season.id),
+    db.prepare(
+      'SELECT person_id, entry_date, kind, points, note FROM kog_entries WHERE season_id = ? AND deleted_at IS NULL',
+    ).bind(season.id),
+  ]);
+
+  // Weeks that have started.
+  const weeks = [];
+  for (let w = season.start_date; w <= season.end_date && w <= today; w = addDaysYmd(w, 7)) weeks.push(w);
+
+  const eventsByPerson = {};
+  const byUserId = {};
+  for (const m of membersResult.results) if (m.f3_user_id) byUserId[m.f3_user_id] = m.id;
+  for (const a of attendanceResult.results) {
+    const personId = byUserId[a.f3_user_id];
+    if (!personId) continue;
+    const blackops = normalizeKogName(a.ao_name) === KOG_BLACKOPS_AO;
+    (eventsByPerson[personId] ||= []).push({ date: a.event_date, kind: blackops ? 'blackops' : 'beatdown', label: a.ao_name, points: 1 });
+  }
+  for (const e of entriesResult.results) {
+    const label = e.kind === 'prework' ? 'PreWork' : e.kind === 'fng' ? `FNG: ${e.note}` : `Bonus: ${e.note}`;
+    (eventsByPerson[e.person_id] ||= []).push({ date: e.entry_date, kind: e.kind, label, points: e.points });
+  }
+
+  const kindOrder = { beatdown: 0, blackops: 0, prework: 1, fng: 2, bonus: 3 };
+  const round1 = (n) => Math.round(n * 10) / 10;
+  const average = (list) => (list.length ? list.reduce((s, n) => s + n, 0) / list.length : 0);
+
+  const teams = teamsResult.results.map((team) => {
+    const members = membersResult.results.filter((m) => m.team_id === team.id);
+    const weekRows = weeks.map((weekStart) => {
+      const weekEnd = addDaysYmd(weekStart, 6);
+      const pax = members.map((m) => {
+        const events = (eventsByPerson[m.id] || [])
+          .filter((e) => e.date >= weekStart && e.date <= weekEnd)
+          .sort((x, y) => x.date.localeCompare(y.date) || kindOrder[x.kind] - kindOrder[y.kind]);
+        let attendance = 0;
+        let prework = 0;
+        let points = 0;
+        const shown = events.map((e) => {
+          let counted = true;
+          if (e.kind === 'beatdown' || e.kind === 'blackops') counted = ++attendance <= KOG_CAPS.attendance;
+          if (e.kind === 'prework') counted = ++prework <= KOG_CAPS.prework;
+          if (counted) points += e.points;
+          return { date: e.date, kind: e.kind, label: e.label, points: e.points, counted };
+        });
+        return {
+          personId: m.id,
+          name: m.f3_name,
+          unmatched: !m.f3_user_id,
+          points,
+          score: round1((points / 3) * 100),
+          events: shown,
+        };
+      }).sort((x, y) => y.score - x.score || x.name.localeCompare(y.name));
+      return { weekStart, weekEnd, score: round1(average(pax.map((p) => p.score))), pax };
+    });
+    return {
+      id: team.id,
+      name: team.name,
+      memberCount: members.length,
+      score: round1(average(weekRows.map((w) => w.score))),
+      weeks: weekRows,
+    };
+  }).sort((x, y) => y.score - x.score || x.name.localeCompare(y.name));
+
+  return {
+    season: mapKogSeason(season),
+    generatedAt: nowIso(),
+    today,
+    weeks,
+    unmatched: membersResult.results.filter((m) => !m.f3_user_id).map((m) => m.f3_name).sort(),
+    teams,
+  };
 }

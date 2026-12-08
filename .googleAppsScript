@@ -438,7 +438,7 @@ function fetchAllSlackMembers_() {
 }
 const uniquePAXPerWeek   = 'Unique PAX across the Region, per Week';
 const averagePAXPerAO   = 'Average pax per AO, per Month';
-const beatdowntotal = 'YTD Beatdowns - Minimum 10';
+const beatdowntotal = 'YTD Beatdowns'; // the sheet chart's title starts with this; the minimum is added for Slack
 const closeTo100    = 'APPROACHING OR OVER 100';
 const redzonetotal  = 'Redzone Patch Leaderboard';
 const milestotal    = '2026 Miles';
@@ -483,7 +483,7 @@ function getChartByTitle_(title) {
 
   const chart = sheet
     .getCharts()
-    .find((c) => c.getOptions().get('title') === title);
+    .find((c) => String(c.getOptions().get('title') || '').indexOf(title) === 0); // title, or title + more
 
   if (!chart) {
     throw new Error(
@@ -656,7 +656,7 @@ function sendBeatdownChartToSlack() {
   const blob = chart.getAs('image/png');
   const channelId = getTargetChannel_(SLACK_CHANNEL_1ST_F_FITNESS);
 
-  uploadChartBlobToSlack_(blob, ytdTitle_(beatdowntotal), channelId);
+  uploadChartBlobToSlack_(blob, ytdTitle_(beatdowntotal + ' - Minimum ' + chartYear_().minBeatdowns), channelId);
 }
 
 /**
@@ -669,701 +669,93 @@ function sendRedZoneChartToSlack() {
 
   uploadChartBlobToSlack_(blob, ytdTitle_(redzonetotal), channelId);
 }
-const SLACK_WEBHOOK_URL = PropertiesService.getScriptProperties().getProperty('KOG_WEBHOOK_URL');
-
-const KOG_DATA_BRANCH = 'main';
-
-const KOG_SCORING_URL = 'https://f3theunion.com/kog/scoring.html'
-/* ---------- scoring window ---------- */
-
-  KOG_START_DATE = new Date('2026-01-05'); // Monday
-  KOG_START_DATE.setHours(0, 0, 0, 0);
-
-  const KOG_END_DATE = (() => {
-    const d = new Date('2026-02-15');
-    d.setHours(23, 59, 59, 999);
-    return d;
-  })();
-
-const KOG_SCORE_ADJUSTMENTS = [
-  { week: '2026-01-26', pax: 'House Arrest',  delta: 2, reason: '+2 M Convo Bonus' },
-  { week: '2026-01-26', pax: 'Biden',         delta: 2, reason: '+2 M Convo Bonus' },
-  { week: '2026-01-26', pax: 'Rugrat',        delta: 2, reason: '+2 M Convo Bonus' },
-  { week: '2026-01-26', pax: 'Peach',         delta: 2, reason: '+2 M Convo Bonus' },
-  { week: '2026-01-26', pax: 'Sprocket',      delta: 2, reason: '+2 M Convo Bonus' },
-  { week: '2026-01-26', pax: 'Barf',          delta: 2, reason: '+2 M Convo Bonus' },
-  { week: '2026-01-26', pax: 'Shrink',        delta: 2, reason: '+2 M Convo Bonus' },
-  { week: '2026-01-26', pax: 'BigRig',        delta: 2, reason: '+2 M Convo Bonus' },
-  { week: '2026-01-26', pax: 'Hobo',          delta: 2, reason: '+2 M Convo Bonus' },
-  { week: '2026-01-26', pax: 'Puppy mill',    delta: 2, reason: '+2 M Convo Bonus' },
-  { week: '2026-01-26', pax: 'Charlotte',     delta: 2, reason: '+2 M Convo Bonus' },
-  { week: '2026-01-26', pax: 'Village people',delta: 2, reason: '+2 M Convo Bonus' },
-  { week: '2026-01-26', pax: 'Poindexter',    delta: 2, reason: '+2 M Convo Bonus' },
-  { week: '2026-01-26', pax: 'Heidi',         delta: 2, reason: '+2 M Convo Bonus' },
-  { week: '2026-01-26', pax: 'Ricky Bobby',   delta: 2, reason: '+2 M Convo Bonus' },
-  { week: '2026-01-26', pax: 'After Market',  delta: 2, reason: '+2 M Convo Bonus' },
-  { week: '2026-01-26', pax: 'Cabana Boy',    delta: 2, reason: '+2 M Convo Bonus' },
-  { week: '2026-01-26', pax: 'Alice',         delta: 2, reason: '+2 M Convo Bonus' },
-  { week: '2026-01-26', pax: 'Play Date',     delta: 2, reason: '+2 M Convo Bonus' },
-  { week: '2026-01-26', pax: 'Ocho',          delta: 2, reason: '+2 M Convo Bonus' },
-  { week: '2026-01-26', pax: 'BodyPump',      delta: 2, reason: '+2 M Convo Bonus' },
-  { week: '2026-02-09', pax: 'BodyPump',      delta: 1, reason: '+1 kotter Mouserat' },
-  { week: '2026-02-09', pax: 'BodyPump',      delta: 1, reason: '+1 kotter Oakland' },
-  { week: '2026-02-09', pax: 'BodyPump',      delta: 1, reason: '+1 kotter Spikeball' },
-  { week: '2026-02-09', pax: 'After Market',  delta: 1, reason: '+1 kotter Epi'    },
-  { week: '2026-02-09', pax: 'After Market',  delta: 1, reason: '+1 kotter Bubbles'    },
-  { week: '2026-02-09', pax: 'Sprocket',      delta: 1, reason: '+1 kotter Haymaze'},
-  { week: '2026-02-09', pax: 'Sprocket',      delta: 1, reason: '+1 kotter Tippy'},
-  { week: '2026-02-09', pax: 'Hobo',          delta: 1, reason: '+1 kotter harbaugh 3-5'},
-  { week: '2026-02-09', pax: 'Village people',delta: 1, reason: '+1 kotter Geo'    },
-  { week: '2026-02-09', pax: 'Village people',delta: 1, reason: '+1 kotter McStuffins' },
-  { week: '2026-02-09', pax: 'Village people',delta: 1, reason: '+1 kotter Baywatch' },
-  { week: '2026-02-09', pax: 'Village people',delta: 1, reason: '+1 kotter Scrappy'},
-  { week: '2026-02-09', pax: 'Village people',delta: 1, reason: '+1 kotter Jigglypuff' },
-  { week: '2026-02-09', pax: 'Village people',delta: 1, reason: '+1 kotter Vixen' },
-  { week: '2026-02-09', pax: 'Village people',delta: 1, reason: '+1 kotter Basketcase' },
-  { week: '2026-02-09', pax: 'Village people',delta: 1, reason: '+1 kotter Pucker' },
-  { week: '2026-02-09', pax: 'Village people',delta: 1, reason: '+1 kotter Turtle dove' },
-  { week: '2026-02-09', pax: 'Village people',delta: 1, reason: '+1 kotter Cousin Eddy' },
-  { week: '2026-02-09', pax: 'Village people',delta: 1, reason: '+1 kotter Kit Kat' },
-  { week: '2026-02-09', pax: 'Village people',delta: 1, reason: '+1 kotter Bernie' },
-  { week: '2026-02-09', pax: 'Village people',delta: 1, reason: '+1 kotter Deuce' },
-  { week: '2026-02-09', pax: 'Village people',delta: 1, reason: '+1 kotter Soft tissue' },
-  { week: '2026-02-09', pax: 'Village people',delta: 1, reason: '+1 kotter JenAy' },
-  { week: '2026-02-09', pax: 'Village people',delta: 1, reason: '+1 kotter Deep dish' },
-  { week: '2026-02-09', pax: 'Peach',         delta: 1, reason: '+1 kotter Eleanor'},
-  { week: '2026-02-09', pax: 'House Arrest',  delta: 1, reason: '+1 OOT AO the_farm 2/11'},
-  { week: '2026-02-09', pax: 'Village people',delta: 1, reason: '+1 OOT AO the_yard 2/13'},
-  { week: '2026-02-09', pax: 'Sprocket',      delta: 1, reason: '+1 OOT AO the_yard 2/13'},
-  { week: '2026-02-09', pax: 'Puppy mill',    delta: 1, reason: '+1 OOT AO the_yard 2/13'},
-  { week: '2026-02-09', pax: 'Foghorn'       ,delta: 1, reason: '+1 OOT AO the_show 2/10'},
-  { week: '2026-02-09', pax: 'Hobo'          ,delta: 1, reason: '+1 OOT AO the_show 2/10'},
-  { week: '2026-02-09', pax: 'BigRig'        ,delta: 1, reason: '+1 OOT AO the_plant 2/14'},
-  { week: '2026-02-09', pax: 'Heidi'         ,delta: 1, reason: '+1 OOT AO the_plant 2/14'},
-  { week: '2026-02-09', pax: 'Rugrat'        ,delta: 1, reason: '+1 OOT AO the_plant 2/14'},
-  { week: '2026-02-09', pax: 'Poindexter'    ,delta: 1, reason: '+1 OOT AO the_plant 2/14'},
-  { week: '2026-02-09', pax: 'Peach'         ,delta: 1, reason: '+1 OOT AO 2/11'         },
-  { week: '2026-02-09', pax: 'Alice'         ,delta: 1, reason: '+1 OOT AO the_show 2/12'},
-  { week: '2026-02-09', pax: 'Charlotte'     ,delta: 1, reason: '+1 OOT AO 2/11'         },
-  { week: '2026-02-09', pax: 'BodyPump'      ,delta: 1, reason: '+1 OOT AO #the_rock'    },
-];
-
 // ============================================================================
-// KOG - DORMANT (2026 season, kept for reference)
+// KOG - nightly push to the site (see docs/kog-design.md)
 // ============================================================================
+// Trigger: kogNightly, daily at 8 pm. Script Properties: KOG_PUSH_SECRET (same value as the
+// site's KOG_PUSH_SECRET). Teams, PreWork, FNGs and bonuses live on the site (/pax/kog/).
 
-function regenScores() {
-  buildFactPaxEvents();
-  applyWeeklyCaps();
-  generatePaxWeeklyScores();
-  generateTeamScores();
+const KOG_SITE = 'https://f3theunion.com';
+const KOG_SCORING_URL = KOG_SITE + '/kog/scoring.html';
+// AOs whose posts aren't beatdowns. BlackOps is NOT here: it counts, with beatdowns.
+const KOG_EXCLUDED_AOS = ['2nd F', 'Farm Bible Preruck', 'BTown Y Ruck', 'BTown Y Book Study'];
 
-  const kogfiles = {
-    'data/team_cumulative.json': sheetToJSON('Score_TeamCumulative'),
-    'data/team_weekly.json': sheetToJSON('Score_TeamWeekly'),
-    'data/pax_weekly.json': sheetToJSON('Score_PaxWeekly_Summary'),
-    'data/pax_events.json': sheetToJSON('Fact_PaxEvents'),
-    'data/meta.json': buildKoGMeta()
-  };
+function kogNightly() {
+  const season = kogSiteRequest_('get', null).season;
 
-  commitFilesToGitHubSingleCommit(KOG_DATA_BRANCH, 'KoG regen scoring update', kogfiles);
-}
+  const usersSql =
+    "SELECT CAST(a.user_id AS STRING) AS userId, " +
+    "  ARRAY_AGG(a.f3_name ORDER BY a.start_date DESC LIMIT 1)[OFFSET(0)] AS f3Name, " +
+    "  CAST(MAX(a.start_date) AS STRING) AS lastSeen " +
+    "FROM `f3data.analytics.attendance_info` a " +
+    "LEFT JOIN `f3data.analytics.event_info` e ON a.event_instance_id = e.id " +
+    "WHERE a.start_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 365 DAY) " +
+    "  AND a.user_id IS NOT NULL AND a.f3_name IS NOT NULL " +
+    "  AND (CAST(e.region_org_id AS STRING) = '38363' OR a.home_region_id = 38363) " +
+    "GROUP BY 1";
+  const users = kogRows_(runBigQuery(usersSql));
 
-function nightlyKoGRun() {
-  getpaxmetrics();            // your existing loader
-  regenScores();
-  sendKoGSlackUpdate();
-}
-
-function fmtWeek(v) {
-  return Utilities.formatDate(
-    new Date(v),
-    Session.getScriptTimeZone(),
-    'yyyy-MM-dd'
-  );
-}
-
-function isOutsideKog(week) {
-  return new Date(week) < KOG_START_DATE || new Date(week) > KOG_END_DATE;
-}
-
-function generateTeamScores() {
-  const ss = SpreadsheetApp.getActive();
-  const paxWeekly = ss.getSheetByName('Score_PaxWeekly_Summary');
-
-  const data = paxWeekly.getRange(
-    2, 1,
-    paxWeekly.getLastRow() - 1,
-    paxWeekly.getLastColumn()
-  ).getValues();
-
-  /* ---------- TEAM WEEKLY ---------- */
-
-  let teamWeekly = ss.getSheetByName('Score_TeamWeekly');
-  if (!teamWeekly) teamWeekly = ss.insertSheet('Score_TeamWeekly');
-  teamWeekly.clearContents();
-
-  const weeklyMap = {};
-
-  data.forEach(([week, pax, team, raw, score]) => {
-    if (isOutsideKog(week)) return;
-
-    const key = week + '|' + team;
-    if (!weeklyMap[key]) {
-      weeklyMap[key] = { week, team, total: 0, count: 0 };
-    }
-    weeklyMap[key].total += score;
-    weeklyMap[key].count++;
-  });
-
-  const weeklyRows = [['WeekStart', 'Team', 'AvgScore']];
-
-  Object.values(weeklyMap).forEach(o => {
-    weeklyRows.push([
-      o.week,
-      o.team,
-      Math.round(o.total / o.count)
-    ]);
-  });
-
-  teamWeekly.getRange(
-    1, 1,
-    weeklyRows.length,
-    weeklyRows[0].length
-  ).setValues(weeklyRows);
-
-  teamWeekly.autoResizeColumns(1, weeklyRows[0].length);
-
-  /* ---------- TEAM CUMULATIVE ---------- */
-
-  let teamTotal = ss.getSheetByName('Score_TeamCumulative');
-  if (!teamTotal) teamTotal = ss.insertSheet('Score_TeamCumulative');
-  teamTotal.clearContents();
-
-  const totalMap = {};
-
-  data.forEach(([week, pax, team, raw, score]) => {
-    if (isOutsideKog(week)) return;
-
-    if (!totalMap[team]) {
-      totalMap[team] = { total: 0, count: 0 };
-    }
-    totalMap[team].total += score;
-    totalMap[team].count++;
-  });
-
-  const totalRows = [['Team', 'AvgScore']];
-
-  Object.entries(totalMap).forEach(([team, o]) => {
-    totalRows.push([
-      team,
-      Math.round(o.total / o.count)
-    ]);
-  });
-
-  teamTotal.getRange(
-    1, 1,
-    totalRows.length,
-    totalRows[0].length
-  ).setValues(totalRows);
-
-  teamTotal.autoResizeColumns(1, totalRows[0].length);
-}
-//end generateTeamsScores
-function generatePaxWeeklyScores() {
-  const ss = SpreadsheetApp.getActive();
-  const fact = ss.getSheetByName('Fact_PaxEvents');
-
-  let out = ss.getSheetByName('Score_PaxWeekly_Summary');
-  if (!out) out = ss.insertSheet('Score_PaxWeekly_Summary');
-  out.clearContents();
-
-  const data = fact.getRange(2, 1, fact.getLastRow() - 1, 7).getValues();
-  const map = {};
-
-  data.forEach(r => {
-    if (!r[5]) return; // Counted only
-
-    const week = r[1];
-    if (isOutsideKog(week)) return;
-
-    const pax = r[2];
-    const team = r[3];
-
-    const key = week + '|' + pax;
-    if (!map[key]) {
-      map[key] = { week, pax, team, raw: 0 };
-    }
-    if (r[4] && r[4].toLowerCase() === 'kog_bonus') {
-      const bonus = parseInt(r[6], 10) || 0;
-      map[key].raw += bonus;
-    } else {
-      map[key].raw += 1;
-    }
-  });
-
-  const rows = [[ 'WeekStart', 'Pax', 'Team', 'Raw', 'Score' ]];
-
-  // build base rows
-  Object.values(map).forEach(o => {
-    rows.push([
-      o.week,
-      o.pax,
-      o.team,
-      o.raw,
-      Math.round((o.raw / 3) * 100)
-    ]);
-  });
-
-  out.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
-  out.autoResizeColumns(1, rows[0].length);
-
-  addMissingPaxToWeeklyScores();
-}
-//generatePAXWeeklyscores
-
-function addMissingPaxToWeeklyScores() {
-  const ss = SpreadsheetApp.getActive();
-
-  const scoreSheet = ss.getSheetByName('Score_PaxWeekly_Summary');
-  const mapSheet = ss.getSheetByName('26KoGScoring');
-
-  const scoreData = scoreSheet
-    .getRange(2, 1, scoreSheet.getLastRow() - 1, 5)
-    .getValues();
-
-  const tz = Session.getScriptTimeZone();
-
-  // normalize WeekStart to yyyy-MM-dd
-  const fmtWeek = v =>
-    Utilities.formatDate(new Date(v), tz, 'yyyy-MM-dd');
-
-  // existing Week|Pax keys
-  const existing = new Set(
-    scoreData.map(r => `${fmtWeek(r[0])}|${r[1]}`)
-  );
-
-  // distinct weeks (normalized)
-  const weeks = [...new Set(scoreData.map(r => fmtWeek(r[0])))];
-
-  // pax → team map
-  const paxTeam = {};
-  mapSheet.getRange(2, 1, mapSheet.getLastRow() - 1, 2)
-    .getValues()
-    .forEach(([team, pax]) => {
-      if (pax) paxTeam[pax] = team;
-    });
-
-  const rowsToAdd = [];
-
-  weeks.forEach(week => {
-    Object.entries(paxTeam).forEach(([pax, team]) => {
-      const key = `${week}|${pax}`;
-      if (!existing.has(key)) {
-        rowsToAdd.push([
-          week,  // normalized WeekStart
-          pax,
-          team,
-          0,     // Raw
-          0      // Score
-        ]);
-      }
-    });
-  });
-
-  if (rowsToAdd.length) {
-    scoreSheet
-      .getRange(scoreSheet.getLastRow() + 1, 1, rowsToAdd.length, 5)
-      .setValues(rowsToAdd);
+  let attendance = [];
+  if (season) {
+    const attendanceSql =
+      "SELECT DISTINCT CAST(a.user_id AS STRING) AS userId, a.f3_name AS f3Name, " +
+      "  CAST(a.start_date AS STRING) AS date, e.ao_name AS ao " +
+      "FROM `f3data.analytics.attendance_info` a " +
+      "LEFT JOIN `f3data.analytics.event_info` e ON a.event_instance_id = e.id " +
+      "WHERE a.start_date BETWEEN DATE '" + season.startDate + "' AND DATE '" + season.endDate + "' " +
+      "  AND a.user_id IS NOT NULL AND e.ao_name IS NOT NULL " +
+      "  AND ((CAST(e.region_org_id AS STRING) = '38363' " +
+      "        AND e.ao_name NOT IN (" + KOG_EXCLUDED_AOS.map(n => "'" + n + "'").join(',') + ")) " +
+      "    OR (a.home_region_id = 38363 AND CAST(e.region_org_id AS STRING) <> '38363'))";
+    Logger.log(attendanceSql);
+    attendance = kogRows_(runBigQuery(attendanceSql));
   }
-}
-//addmissingpax
-function applyWeeklyCaps() {
-  const ss = SpreadsheetApp.getActive();
-  const sheet = ss.getSheetByName('Fact_PaxEvents');
 
-  const dataRange = sheet.getRange(2, 1, sheet.getLastRow() - 1, 7);
-  const data = dataRange.getValues();
+  const result = kogSiteRequest_('post', { users: users, attendance: attendance });
+  Logger.log('KoG push: ' + result.users + ' users, ' + result.attendanceRows + ' attendance rows, ' + result.matched + ' newly matched');
 
-  /* ---------- reset flags (safe rerun) ---------- */
-
-  data.forEach(r => {
-    r[5] = true;
-    if (r[4].toLowerCase() !== 'kog_bonus') {
-      r[6] = '';
-    }
-  });
-
-  /* ---------- de-duplicate same Pax + Date + AO ---------- */
-
-  const seen = new Set();
-
-  data.forEach(r => {
-
-    // Skip KOG_BONUS rows entirely
-    if ((r[4] ?? '').toString().trim().toUpperCase() === 'KOG_BONUS') {
-      return;
-    }
-
-    const dateKey = Utilities.formatDate(
-      new Date(r[0]),
-      Session.getScriptTimeZone(),
-      'yyyy-MM-dd'
-    );
-
-    const pax = r[2];
-    const ao = r[4].toLowerCase();  // keep EXACTLY as before
-
-    const key = `${dateKey}|${pax}|${ao}`;
-
-    if (seen.has(key)) {
-      r[5] = false;
-      r[6] = 'Duplicate same-day';
-    } else {
-      seen.add(key);
-    }
-  });
-
-  /* ---------- group ONLY counted rows by WeekStart + Pax ---------- */
-
-  const groups = {};
-
-  data.forEach(r => {
-    if (!r[5]) return;
-    const key = `${r[1]}|${r[2]}`;
-    if (!groups[key]) groups[key] = [];
-    groups[key].push(r);
-  });
-
-  /* ---------- apply weekly caps ---------- */
-
-  Object.values(groups).forEach(group => {
-    const beatdowns = [];
-    const extras = [];
-
-    group.forEach(r => {
-      const ao = r[4].toLowerCase();
-      
-      if (ao === 'kog_bonus' || ao === 'fng') return;
-
-      if (ao === 'prework') {
-        extras.push(r);
-      } else {
-        beatdowns.push(r);
-      }
-    });
-
-    beatdowns
-      .sort((a, b) => new Date(a[0]) - new Date(b[0]))
-      .slice(3)
-      .forEach(r => {
-        r[5] = false;
-        r[6] = 'Beatdowns capped at 3';
-      });
-
-    extras
-      .sort((a, b) => new Date(a[0]) - new Date(b[0]))
-      .slice(2)
-      .forEach(r => {
-        r[5] = false;
-        r[6] = 'Extra Credit Capped at 2';
-      });
-  });
-
-  dataRange.setValues(data);
-}
-//applyWeeklyCaps end
-
-function buildFactPaxEvents() {
-  const ss = SpreadsheetApp.getActive();
-
-  const paxSheet = ss.getSheetByName('pax');
-  const kogSheet = ss.getSheetByName('26KoG');
-  const mapSheet = ss.getSheetByName('26KoGScoring');
-
-  let out = ss.getSheetByName('Fact_PaxEvents');
-  if (!out) out = ss.insertSheet('Fact_PaxEvents');
-  out.clearContents();
-
-  /* ---------- helpers ---------- */
-
-  const weekStart = d => {
-    const dt = new Date(d);
-    dt.setHours(0, 0, 0, 0);
-    dt.setDate(dt.getDate() - ((dt.getDay() + 6) % 7));
-    return Utilities.formatDate(
-      dt,
-      Session.getScriptTimeZone(),
-      'yyyy-MM-dd'
-    );
-  };
-
-  /* ---------- pax → team map ---------- */
-
-  const paxTeam = {};
-  mapSheet
-    .getRange(2, 1, mapSheet.getLastRow() - 1, 2)
-    .getValues()
-    .forEach(([team, pax]) => {
-      if (pax) paxTeam[pax] = { pax, team };
-    });
-
-  const rows = [[
-    'Date', 'WeekStart', 'Pax', 'Team', 'AO', 'Counted', 'Reason'
-  ]];
-
-/* ---------- beatdowns (pax sheet) ---------- */
-
-paxSheet
-  .getRange(2, 1, paxSheet.getLastRow() - 1, 3)
-  .getValues()
-  .forEach(([date, ao, pax]) => {
-    if (!date || !ao || !pax) return;
-    if (isOutsideKog(date)) return;
-    if (!paxTeam[pax]) return;
-
-    rows.push([
-      date,
-      weekStart(date),
-      paxTeam[pax].pax,
-      paxTeam[pax].team,
-      ao,
-      true,
-      ''
-    ]);
-  });
-  /* ---------- 26KoG events (BO / PW / FNG) ---------- */
-
-  const headers = kogSheet
-    .getRange(1, 4, 1, kogSheet.getLastColumn() - 3)
-    .getValues()[0];
-
-  const dates = kogSheet
-  .getRange(2, 2, kogSheet.getLastRow() - 1, 1) // ✅ column B
-  .getValues();
-
-  const data = kogSheet
-    .getRange(2, 4, kogSheet.getLastRow() - 1, headers.length)
-    .getValues();
-
-  dates.forEach((r, i) => {
-    const date = r[0];
-    if (!date) return;
-    if (isOutsideKog(date)) return;
-
-  data[i].forEach((v, c) => {
-    if (!v) return;
-
-    const paxKey = headers[c];
-    if (!paxTeam[paxKey]) return;
-
-    // Split "PreWork, BlackOps" into separate events
-    const events = String(v)
-      .split(',')
-      .map(e => e.trim())
-      .filter(Boolean);
-
-    events.forEach(event => {
-      rows.push([
-        date,
-        weekStart(date),
-        paxTeam[paxKey].pax,
-        paxTeam[paxKey].team,
-        event,
-        true,
-        ''
-      ]);
-    });
-  });
-
-});
-
-/* ---------- KOG score adjustments as synthetic events ---------- */
-
-KOG_SCORE_ADJUSTMENTS.forEach(adj => {
-  if (isOutsideKog(adj.week)) return;
-
-  const eventDate = new Date(adj.week);
-  eventDate.setHours(0,0,0,0);
-
-  rows.push([
-    adj.week,
-    adj.week,                 // WeekStart
-    adj.pax,
-    paxTeam[adj.pax]?.team || '',
-    'KOG_BONUS',
-    true,
-    adj.reason || 'Manual bonus'
-  ]);
-});
-
-  out.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
-  out.autoResizeColumns(1, rows[0].length);
-}
-//end buildFactpaxevents
-
-function buildKoGScoringGrid() {
-  const ss = SpreadsheetApp.getActive();
-  const sheet = ss.getSheetByName('26KoGScoring');
-  sheet.clearContents();
-
-  const data = [
-    // Extras
-    ['Extras', 'Barf'],
-    ['Extras', 'Vagabond'],
-    ['Extras', 'Soccermom'],
-    ['Extras', 'Uniball'],
-    ['Extras', 'Midriff'],
-    ['Extras', 'Goosebumps'],
-    ['Extras', 'Dewey'],
-
-    // Farm
-    ['Farm', 'Piddle'],
-    ['Farm', 'Quaker'],
-    ['Farm', 'Iceberg'],
-    ['Farm', 'Knievil'],
-    ['Farm', 'Dufresne'],
-    ['Farm', 'Popup'],
-
-    // Factory
-    ['Factory', 'Cabana Boy'],
-    ['Factory', 'Charlotte'],
-    ['Factory', 'Shrink'],
-    ['Factory', 'Biden'],
-    ['Factory', 'Bluey'],
-
-    // Clocktower
-    ['Clocktower', 'Peach'],
-    ['Clocktower', 'Village People'],
-    ['Clocktower', 'Rugrat'],
-    ['Clocktower', 'Poindexter'],
-    ['Clocktower', 'Heidi'],
-    ['Clocktower', 'Body Pump'],
-    ['Clocktower', 'Alice'],
-
-    // Redzone
-    ['Redzone', 'Ocho'],
-    ['Redzone', 'Playdate'],
-    ['Redzone', 'Dodo'],
-    ['Redzone', 'Beaker'],
-    ['Redzone', 'Pitch Perfect'],
-    ['Redzone', 'FogHorn'],
-
-    // Richwood
-    ['Richwood', 'Bumblebee'],
-    ['Richwood', 'Coffin'],
-    ['Richwood', 'Ricky Bobby'],
-    ['Richwood', 'Ball Valve'],
-    ['Richwood', 'Jelly Roll'],
-    ['Richwood', 'Hermey'],
-
-    // Fountain
-    ['Fountain', 'After Market'],
-    ['Fountain', 'Hobo'],
-    ['Fountain', 'House Arrest'],
-    ['Fountain', 'Big Rig'],
-    ['Fountain', 'Puppy Mill'],
-    ['Fountain', 'Sprocket'],
-  ];
-
-  // header
-  sheet.getRange(1, 1, 1, 2).setValues([['Team', 'Pax']]);
-
-  // data
-  sheet.getRange(2, 1, data.length, 2).setValues(data);
-
-  sheet.autoResizeColumns(1, 2);
+  // Post the standings from the first Monday to the day after the last Sunday.
+  if (!season || !result.standings) return;
+  const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const dayAfter = Utilities.formatDate(new Date(new Date(season.endDate + 'T12:00:00').getTime() + 864e5), 'UTC', 'yyyy-MM-dd');
+  if (today < season.startDate || today > dayAfter) return;
+  postMessageToSlack_(getTargetChannel_(SLACK_CHANNEL_KOG), kogSlackText_(result.standings, today));
 }
 
-function validateKogHeaders() {
-  const ss = SpreadsheetApp.getActive();
-  const kog = ss.getSheetByName('26KoG');
-  const pax = ss.getSheetByName('pax');
-
-  const paxMap = {};
-  pax.getRange(2, 3, pax.getLastRow() - 1, 1)
-    .getValues()
-    .flat()
-    .filter(String)
-    .forEach(v => {
-      const key = v.toLowerCase().replace(/\s+/g, '');
-      paxMap[key] = v; // store exact pax value
-    });
-
-  const lastCol = kog.getLastColumn();
-  const headerRange = kog.getRange(1, 4, 1, lastCol - 3);
-  const headers = headerRange.getValues()[0];
-
-  const newHeaders = [];
-  const backgrounds = [];
-
-  headers.forEach(h => {
-    if (!h) {
-      newHeaders.push('');
-      backgrounds.push('');
-      return;
-    }
-
-    const key = h.toLowerCase().replace(/\s+/g, '');
-
-    if (paxMap[key]) {
-      newHeaders.push(paxMap[key]); // exact pax value
-      backgrounds.push('');
-    } else {
-      newHeaders.push(h);
-      backgrounds.push('#ffff00');
-    }
+function kogSlackText_(standings, today) {
+  let text = '🏆 *Kings of the Gloom – Nightly Update (' + today + ')*\n\n';
+  standings.teams.forEach((t, i) => {
+    text += (i + 1) + '. *' + t.name + '* – ' + Math.round(t.score) + '%\n';
   });
-
-  headerRange.setValues([newHeaders]);
-  headerRange.setBackgrounds([backgrounds]);
-}
-/////////////////after this is stuff for publising to web////////////////////
-
-function buildKoGMeta() {
-  return {
-    generatedAt: Utilities.formatDate(
-      new Date(),
-      Session.getScriptTimeZone(),
-      "yyyy-MM-dd'T'HH:mm:ssXXX"
-    ),
-    seasonStart: '2026-01-05',
-    seasonEnd: '2026-02-15'
-  };
+  if (standings.unmatched.length) {
+    text += '\n_Not matched yet (beatdowns not counted): ' + standings.unmatched.join(', ') + '_\n';
+  }
+  text += '\nFull details:\n' + KOG_SCORING_URL;
+  return text;
 }
 
-function sendKoGSlackUpdate() {
-  const ss = SpreadsheetApp.getActive();
-  const sheet = ss.getSheetByName('Score_TeamCumulative');
-
-  const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, 2).getValues();
-
-  // sort DESC by score
-  data.sort((a, b) => b[1] - a[1]);
-
-  const today = Utilities.formatDate(
-    new Date(),
-    Session.getScriptTimeZone(),
-    'yyyy-MM-dd'
-  );
-
-  let text = `🏆 *Kings of the Gloom – Nightly Update (${today})*\n\n`;
-
-  data.forEach((r, i) => {
-    text += `${i + 1}. *${r[0]}* – ${r[1]}%\n`;
+function kogRows_(result) {
+  return result.rows.map(row => {
+    const obj = {};
+    result.headers.forEach((h, i) => { obj[h] = row[i]; });
+    return obj;
   });
+}
 
-  text += `\nFull details:\n${KOG_SCORING_URL}`;
-
-  const payload = {
-    text
-  };
-
-  UrlFetchApp.fetch(SLACK_WEBHOOK_URL, {
-    method: 'post',
-    contentType: 'application/json',
-    payload: JSON.stringify(payload)
-  });
+function kogSiteRequest_(method, payload) {
+  const secret = PropertiesService.getScriptProperties().getProperty('KOG_PUSH_SECRET');
+  if (!secret) throw new Error('Set the KOG_PUSH_SECRET Script Property.');
+  const options = { method: method, headers: { 'x-kog-secret': secret }, muteHttpExceptions: true };
+  if (payload) {
+    options.contentType = 'application/json';
+    options.payload = JSON.stringify(payload);
+  }
+  const res = UrlFetchApp.fetch(KOG_SITE + '/api/kog/attendance', options);
+  const body = JSON.parse(res.getContentText());
+  if (res.getResponseCode() !== 200 || !body.ok) {
+    throw new Error('KoG site request failed (' + res.getResponseCode() + '): ' + res.getContentText());
+  }
+  return body;
 }
 const BQ_PROJECT_ID = 'f3data';
 const EXCLUDED_PAX = [];
@@ -1396,7 +788,8 @@ function chartYear_() {
     year: year,
     start: year + '-01-01',
     end: fmtDay_(end),
-    asOfLabel: Utilities.formatDate(end, Session.getScriptTimeZone(), 'MMM d') // e.g. Dec 31
+    asOfLabel: Utilities.formatDate(end, Session.getScriptTimeZone(), 'MMM d'), // e.g. Dec 31
+    minBeatdowns: 2 * end.getMonth() // 2 x (month - 1): Jan 0, Feb 2 ... Dec 22
   };
 }
 
@@ -1529,7 +922,7 @@ const sql =
 "  AND CAST(region_org_id AS STRING) = '38363') " +
 "   or (a.home_region_id = 38363 and region_org_id <> 38363)) "
 + excludeClause +
-"QUALIFY COUNT(*) OVER (PARTITION BY a.user_id) >= 10 " +
+"QUALIFY COUNT(*) OVER (PARTITION BY a.user_id) >= " + yr.minBeatdowns + " " +
 "ORDER BY 4 DESC, 3 ASC";
 
   Logger.log(sql);
