@@ -2,9 +2,35 @@
 
 Decided with Michael 2026-12-08. Replaces the Google Sheet scoring described in `kog-rules.md`.
 
+## Going live (not done yet; Michael says when)
+
+Built and tested locally 2026-12-08, committed, **not pushed**. In this order:
+
+1. **Decide which AOs count as beatdowns.** `KOG_EXCLUDED_AOS` in the Apps Script leaves out
+   2nd F, Farm Bible Preruck, BTown Y Ruck and BTown Y Book Study. Michael to confirm the rucks.
+2. **Apply the migration to production** (before pushing the code that uses it):
+   `npm run db:migrate:remote`. It adds the KoG tables, `people.f3_user_id`, and the 2027 season.
+3. **Set the secret on the site:** `wranglerF3 pages secret put KOG_PUSH_SECRET --project-name f3-the-union`
+   (a long random value).
+4. **Push `main`.** Cloudflare Pages deploys the API and pages.
+5. **Apps Script, in the editor:**
+   - Paste the new `.googleAppsScript` (or just the KOG section, plus `DEBUG_ON = false`).
+   - Add Script Property `KOG_PUSH_SECRET` with the same value as step 3.
+   - Delete any old `nightlyKoGRun` trigger.
+   - Add a daily time-driven trigger for `kogNightly`, 8–9 pm.
+6. **Test the push:** with `DEBUG_ON = true`, run `kogNightly` once by hand. The log should show
+   the users and attendance counts, and the Slack post (in season only) goes to the debugging
+   channel. Set `DEBUG_ON` back to `false`.
+7. **Set up teams** on `/pax/kog/teams.html` (after the first push, so BigQuery names are loaded
+   for matching). Fix any man shown as "not matched".
+8. **Tell the PAX** about `/pax/kog/` (log PreWork, FNGs, bonuses) and the standings link, and
+   retire the Google Form.
+9. **Before 4 January:** check the standings page and that the 8 pm post arrives on Monday night.
+
 ## Rules
 
 - A season is a run of Monday-to-Sunday weeks (dates set on the KoG teams page).
+  **2027: six weeks, Monday 4 January to Sunday 14 February** (seeded by `0016_kog.sql`).
 - Teams of about 6. A man scores only for his team.
 - 1 point each:
 

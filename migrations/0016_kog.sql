@@ -69,3 +69,7 @@ CREATE TABLE kog_bq_users (
   f3_name TEXT NOT NULL,
   last_seen TEXT
 );
+
+-- The 2027 season: six weeks, Monday 4 January to Sunday 14 February 2027.
+INSERT INTO kog_seasons (id, name, start_date, end_date, is_active)
+VALUES ('00000000-0000-0000-0000-00000kog2027', '2027', '2027-01-04', '2027-02-14', 1);
