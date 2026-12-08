@@ -659,7 +659,7 @@ function sendBeatdownChartToSlack() {
   const blob = chart.getAs('image/png');
   const channelId = getTargetChannel_(SLACK_CHANNEL_1ST_F_FITNESS);
 
-  uploadChartBlobToSlack_(blob, beatdowntotal + ' (' + chartYear_().year + ')', channelId);
+  uploadChartBlobToSlack_(blob, ytdTitle_(beatdowntotal), channelId);
 }
 
 /**
@@ -670,7 +670,7 @@ function sendRedZoneChartToSlack() {
   const blob = chart.getAs('image/png');
   const channelId = getTargetChannel_(SLACK_CHANNEL_THE_REDZONE);
 
-  uploadChartBlobToSlack_(blob, redzonetotal + ' (' + chartYear_().year + ')', channelId);
+  uploadChartBlobToSlack_(blob, ytdTitle_(redzonetotal), channelId);
 }
 const SLACK_WEBHOOK_URL = PropertiesService.getScriptProperties().getProperty('KOG_WEBHOOK_URL');
 
@@ -1387,16 +1387,26 @@ function fmtDay_(d) {
   return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd');
 }
 
-// Year-to-date charts: the as-of Sunday's year, except while that Sunday is in January,
-// when they show the whole previous year as a recap.
+// Year-to-date charts: the as-of Sunday's year, through that Sunday. If the Mon-Sun week
+// ending that Sunday began in the previous year, show the previous year through Dec 31.
 function chartYear_() {
   const asOf = chartsAsOf_();
-  const year = asOf.getMonth() === 0 ? asOf.getFullYear() - 1 : asOf.getFullYear();
+  const monday = new Date(asOf);
+  monday.setDate(asOf.getDate() - 6);
+  const year = monday.getFullYear();
+  const end = year < asOf.getFullYear() ? new Date(year, 11, 31) : asOf;
   return {
     year: year,
     start: year + '-01-01',
-    end: asOf.getFullYear() === year ? fmtDay_(asOf) : year + '-12-31'
+    end: fmtDay_(end),
+    asOfLabel: Utilities.formatDate(end, Session.getScriptTimeZone(), 'MMM d') // e.g. Dec 31
   };
+}
+
+// Slack title for a year-to-date chart, e.g. "YTD Beatdowns - Minimum 10 (2026, as of Dec 31)"
+function ytdTitle_(title) {
+  const yr = chartYear_();
+  return title + ' (' + yr.year + ', as of ' + yr.asOfLabel + ')';
 }
 
 function doAllMetrics() {
@@ -1548,12 +1558,24 @@ const sql =
 
 }
 
+// Last day the monthly chart covers: the as-of Sunday, unless the Mon-Sun week ending
+// that Sunday began in the previous month; then the last day of that month.
+function chartMonthEnd_() {
+  const asOf = chartsAsOf_();
+  const monday = new Date(asOf);
+  monday.setDate(asOf.getDate() - 6);
+  if (monday.getMonth() !== asOf.getMonth()) {
+    return new Date(monday.getFullYear(), monday.getMonth() + 1, 0); // last day of Monday's month
+  }
+  return asOf;
+}
+
 function getAOAvgAttendanceBQ() {
-const asOf = fmtDay_(chartsAsOf_());
+const asOf = fmtDay_(chartMonthEnd_());
 
 const sql =
   "SELECT " +
-  "  FORMAT_DATE('%Y-%m (%b)', DATE_TRUNC(start_date, MONTH)) AS bd_month, " +
+  "  FORMAT_DATE('%y-%m', DATE_TRUNC(start_date, MONTH)) AS bd_month, " +
   "  ao_name AS ao, " +
   "  ROUND(AVG(pax_count), 1) AS avg_pax " +
   "FROM `f3data.analytics.event_info` " +
