@@ -3,6 +3,10 @@
 ALTER TABLE people ADD COLUMN f3_user_id TEXT;
 CREATE UNIQUE INDEX people_f3_user_id_U1 ON people(f3_user_id) WHERE f3_user_id IS NOT NULL;
 
+-- KoG admins set up seasons and form teams.
+ALTER TABLE people ADD COLUMN is_kog_admin INTEGER NOT NULL DEFAULT 0;
+UPDATE people SET is_kog_admin = 1 WHERE lower(f3_name) IN ('shrink', 'floppy disk', 'quaker');
+
 CREATE TABLE kog_seasons (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,

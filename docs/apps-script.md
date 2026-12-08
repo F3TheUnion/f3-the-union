@@ -38,7 +38,8 @@ Read via `PropertiesService.getScriptProperties()`:
   `SLACK_CHANNEL_DEBUGGING`. It does not affect DMs.
 - `SLACK_CHANNEL_*` — one const per Slack channel ID, defined at the top of the file.
 - `GITHUB_REPO`, `KOG_DATA_BRANCH`, `NEVER_Q_DATA_BRANCH` — commit targets.
-- `KOG_EXCLUDED_AOS` — AOs whose posts aren't KoG beatdowns. BlackOps is not in it.
+- `KOG_AOS` — the AOs that count for KoG: the YTD Beatdowns chart's AOs plus BlackOps. Union-home PAX
+  posting in other regions count too.
 - `BQ_PROJECT_ID = 'f3data'` — the BigQuery billing project.
 
 ### The two AO tables

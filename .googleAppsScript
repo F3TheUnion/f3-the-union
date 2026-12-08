@@ -677,8 +677,9 @@ function sendRedZoneChartToSlack() {
 
 const KOG_SITE = 'https://f3theunion.com';
 const KOG_SCORING_URL = KOG_SITE + '/kog/scoring.html';
-// AOs whose posts aren't beatdowns. BlackOps is NOT here: it counts, with beatdowns.
-const KOG_EXCLUDED_AOS = ['2nd F', 'Farm Bible Preruck', 'BTown Y Ruck', 'BTown Y Book Study'];
+// AOs that count for KoG: the same beatdowns as the YTD Beatdowns chart, plus BlackOps.
+const KOG_AOS = ['The Fountain', 'The Farm', 'The Plant', 'The Clocktower', 'The Yard', 'The Factory',
+  'The Floor', 'The Redzone', 'The Show', 'The Dock', 'the_downrange', 'BlackOps'];
 
 function kogNightly() {
   const season = kogSiteRequest_('get', null).season;
@@ -705,7 +706,7 @@ function kogNightly() {
       "WHERE a.start_date BETWEEN DATE '" + season.startDate + "' AND DATE '" + season.endDate + "' " +
       "  AND a.user_id IS NOT NULL AND e.ao_name IS NOT NULL " +
       "  AND ((CAST(e.region_org_id AS STRING) = '38363' " +
-      "        AND e.ao_name NOT IN (" + KOG_EXCLUDED_AOS.map(n => "'" + n + "'").join(',') + ")) " +
+      "        AND e.ao_name IN (" + KOG_AOS.map(n => "'" + n + "'").join(',') + ")) " +
       "    OR (a.home_region_id = 38363 AND CAST(e.region_org_id AS STRING) <> '38363'))";
     Logger.log(attendanceSql);
     attendance = kogRows_(runBigQuery(attendanceSql));

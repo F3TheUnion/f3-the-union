@@ -286,6 +286,7 @@ function mapPerson(person) {
     email: person.email,
     f3Name: person.f3_name,
     isAdmin: Boolean(person.is_admin),
+    isKogAdmin: Boolean(person.is_kog_admin),
   };
 }
 
@@ -1714,6 +1715,10 @@ const KOG_BLACKOPS_AO = 'blackops';
 const KOG_CAPS = { attendance: 3, prework: 2 };
 const KOG_KINDS = new Set(['prework', 'fng', 'bonus']);
 
+function assertKogAdmin(person) {
+  if (!person.is_kog_admin) throw new ApiError('FORBIDDEN', 'KoG admins only.', 403);
+}
+
 function isKogPushAuthorized(ctx) {
   const secret = String(ctx.env.KOG_PUSH_SECRET || '').trim();
   if (!secret) return false;
@@ -1780,15 +1785,15 @@ async function kogRoute(ctx, person, method, rest, url) {
   if (method === 'POST' && a === 'entries' && !b) return await kogCreateEntries(ctx, person);
   if (method === 'DELETE' && a === 'entries' && b && !c) return await kogDeleteEntry(ctx, person, b);
 
-  // Admin: seasons, teams, members, BigQuery matching.
-  if (method === 'POST' && a === 'seasons' && !b) { assertAdmin(person); return await kogSaveSeason(ctx, null); }
-  if (method === 'PUT' && a === 'seasons' && b && !c) { assertAdmin(person); return await kogSaveSeason(ctx, b); }
-  if (method === 'POST' && a === 'teams' && !b) { assertAdmin(person); return await kogSaveTeam(ctx, null); }
-  if (method === 'PUT' && a === 'teams' && b && !c) { assertAdmin(person); return await kogSaveTeam(ctx, b); }
-  if (method === 'DELETE' && a === 'teams' && b && !c) { assertAdmin(person); return await kogDeleteTeam(ctx, b); }
-  if (method === 'PUT' && a === 'members' && !b) { assertAdmin(person); return await kogSetMember(ctx); }
-  if (method === 'GET' && a === 'bq-users' && !b) { assertAdmin(person); return await kogListBqUsers(ctx); }
-  if (method === 'PUT' && a === 'people' && b && c === 'f3-user-id') { assertAdmin(person); return await kogSetF3UserId(ctx, b); }
+  // KoG admins: seasons, teams, members, BigQuery matching.
+  if (method === 'POST' && a === 'seasons' && !b) { assertKogAdmin(person); return await kogSaveSeason(ctx, null); }
+  if (method === 'PUT' && a === 'seasons' && b && !c) { assertKogAdmin(person); return await kogSaveSeason(ctx, b); }
+  if (method === 'POST' && a === 'teams' && !b) { assertKogAdmin(person); return await kogSaveTeam(ctx, null); }
+  if (method === 'PUT' && a === 'teams' && b && !c) { assertKogAdmin(person); return await kogSaveTeam(ctx, b); }
+  if (method === 'DELETE' && a === 'teams' && b && !c) { assertKogAdmin(person); return await kogDeleteTeam(ctx, b); }
+  if (method === 'PUT' && a === 'members' && !b) { assertKogAdmin(person); return await kogSetMember(ctx); }
+  if (method === 'GET' && a === 'bq-users' && !b) { assertKogAdmin(person); return await kogListBqUsers(ctx); }
+  if (method === 'PUT' && a === 'people' && b && c === 'f3-user-id') { assertKogAdmin(person); return await kogSetF3UserId(ctx, b); }
   return null;
 }
 
@@ -2021,8 +2026,8 @@ async function kogDeleteEntry(ctx, actor, entryId) {
     .bind(entryId)
     .first();
   if (!entry) throw new ApiError('NOT_FOUND', 'Entry not found.', 404);
-  if (entry.created_by_person_id !== actor.id && !actor.is_admin) {
-    throw new ApiError('FORBIDDEN', 'Only the man who logged it or an admin can delete it.', 403);
+  if (entry.created_by_person_id !== actor.id && !actor.is_kog_admin) {
+    throw new ApiError('FORBIDDEN', 'Only the man who logged it or a KoG admin can delete it.', 403);
   }
   await ctx.env.DB.prepare('UPDATE kog_entries SET deleted_at = ? WHERE id = ?').bind(nowIso(), entryId).run();
   return json({ ok: true });

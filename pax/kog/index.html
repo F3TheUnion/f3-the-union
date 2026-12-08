@@ -15,7 +15,7 @@
   <h1 id="title">KoG</h1>
   <div class="kog-links">
     <a href="scoring.html">Standings</a>
-    <a id="teams-link" class="hidden" href="teams.html">Teams (admin)</a>
+    <a id="teams-link" class="hidden" href="teams.html">Teams</a>
   </div>
 
   <p id="no-season" class="warn hidden">No KoG season is set up yet.</p>
@@ -93,7 +93,7 @@
       const data = await api('/kog/entries');
       $('entries-body').innerHTML = data.entries.map((e) => {
         const what = e.kind === 'prework' ? 'PreWork' : e.kind === 'fng' ? `FNG: ${esc(e.note)}` : `Bonus +${e.points}: ${esc(e.note)}`;
-        const canDelete = e.loggedById === me.id || me.isAdmin;
+        const canDelete = e.loggedById === me.id || me.isKogAdmin;
         return `<tr><td>${esc(e.date)}</td><td>${esc(e.pax)}</td><td>${esc(e.team || '')}</td><td>${what}</td><td>${esc(e.loggedBy)}</td>
           <td>${canDelete ? `<button class="danger small" data-delete="${esc(e.id)}">Delete</button>` : ''}</td></tr>`;
       }).join('') || '<tr><td colspan="6">Nothing logged yet.</td></tr>';
@@ -139,7 +139,7 @@
     (async function init() {
       try {
         me = (await api('/me')).person;
-        $('teams-link').classList.toggle('hidden', !me.isAdmin);
+        $('teams-link').classList.toggle('hidden', !me.isKogAdmin);
         const data = await api('/kog/season');
         season = data.season;
         teams = data.teams;

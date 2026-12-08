@@ -6,8 +6,8 @@ Decided with Michael 2026-12-08. Replaces the Google Sheet scoring described in 
 
 Built and tested locally 2026-12-08, committed, **not pushed**. In this order:
 
-1. **Decide which AOs count as beatdowns.** `KOG_EXCLUDED_AOS` in the Apps Script leaves out
-   2nd F, Farm Bible Preruck, BTown Y Ruck and BTown Y Book Study. Michael to confirm the rucks.
+1. **AOs:** decided 2026-12-08, the same beatdown AOs as the YTD Beatdowns chart plus BlackOps
+   (`KOG_AOS` in the Apps Script). Change that list later if needed.
 2. **Apply the migration to production** (before pushing the code that uses it):
    `npm run db:migrate:remote`. It adds the KoG tables, `people.f3_user_id`, and the 2027 season.
 3. **Set the secret on the site:** `wranglerF3 pages secret put KOG_PUSH_SECRET --project-name f3-the-union`
@@ -53,9 +53,10 @@ Built and tested locally 2026-12-08, committed, **not pushed**. In this order:
 
 All in D1 (`migrations/0016_kog.sql`):
 
-- `kog_seasons`, `kog_teams`, `kog_members` — set up by admins on `/pax/kog/teams.html`.
+- `kog_seasons`, `kog_teams`, `kog_members` — set up by the KoG admins (Shrink, Floppy Disk, Quaker;
+  `people.is_kog_admin`) on `/pax/kog/teams.html`. Only they can form teams.
 - `kog_entries` — PreWork, FNGs and bonuses. Anyone logged in can log for any man on any team;
-  each entry keeps who logged it. The logger or an admin can delete it.
+  each entry keeps who logged it. The logger or a KoG admin can delete it.
 - `kog_attendance` — the season's beatdowns and BlackOps, replaced nightly by the Apps Script.
 - `kog_bq_users` — BigQuery user ids and F3 names seen in the region, for matching.
 - `people.f3_user_id` — the man's BigQuery user id. Set automatically when his F3 name matches one
@@ -80,4 +81,4 @@ committed to GitHub.
 
 - `/pax/kog/` — log PreWork, FNGs and bonuses; recent entries.
 - `/pax/kog/scoring.html` — standings, by team, week and man, with each event.
-- `/pax/kog/teams.html` — admins: season dates, teams, members, BigQuery matching.
+- `/pax/kog/teams.html` — KoG admins: season dates, teams, members, BigQuery matching.

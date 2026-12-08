@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>KoG Teams (admin)</title>
+  <title>KoG Teams</title>
   <link rel="icon" href="crown.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="../../style.css" />
   <link rel="stylesheet" href="/public.css" />
@@ -193,7 +193,7 @@
     (async function init() {
       await run(async () => {
         const me = (await api('/me')).person;
-        if (!me.isAdmin) throw new Error('This page is for admins.');
+        if (!me.isKogAdmin) throw new Error('This page is for the KoG admins.');
         const [peopleData, bqData, seasonData] = await Promise.all([api('/people'), api('/kog/bq-users'), api('/kog/season')]);
         people = peopleData.people;
         bqUsers = bqData.users;
