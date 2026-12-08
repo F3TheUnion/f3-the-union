@@ -99,6 +99,10 @@ stale entry keeps resolving. Clear `slackUserId_*` from Script Properties to for
 
 ### Charts
 - `sendAllTheCharts()` — sends the full set.
+- Charts post on **Wednesday** with data **through the Sunday before** (`chartsAsOf_()`); the
+  unique-PAX chart uses Monday-to-Sunday weeks. Year-to-date charts (Beatdowns, Redzone) use
+  `chartYear_()`: the as-of Sunday's year, except while that Sunday is in January, when they show
+  the whole previous year as a recap (the Slack title carries the year).
 - `getChartByTitle_(title)` — finds an embedded chart on the `Charts` sheet by title.
 - `uploadChartBlobToSlack_(blob, title, channelId)` — Slack external upload flow.
 - `getTargetChannel_(id)` — the `DEBUG_ON` router.

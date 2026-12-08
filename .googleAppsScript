@@ -658,7 +658,7 @@ function sendBeatdownChartToSlack() {
   const blob = chart.getAs('image/png');
   const channelId = getTargetChannel_(SLACK_CHANNEL_1ST_F_FITNESS);
 
-  uploadChartBlobToSlack_(blob, beatdowntotal, channelId);
+  uploadChartBlobToSlack_(blob, beatdowntotal + ' (' + chartYear_().year + ')', channelId);
 }
 
 /**
@@ -669,7 +669,7 @@ function sendRedZoneChartToSlack() {
   const blob = chart.getAs('image/png');
   const channelId = getTargetChannel_(SLACK_CHANNEL_THE_REDZONE);
 
-  uploadChartBlobToSlack_(blob, redzonetotal, channelId);
+  uploadChartBlobToSlack_(blob, redzonetotal + ' (' + chartYear_().year + ')', channelId);
 }
 const SLACK_WEBHOOK_URL = PropertiesService.getScriptProperties().getProperty('KOG_WEBHOOK_URL');
 
@@ -1374,6 +1374,30 @@ const EXCLUDED_PAX = [];
 // BIGQUERY - METRICS, Q REPORT, NEVER-Q
 // ============================================================================
 
+// Charts post on Wednesday with data through the Sunday before (2026-12-07).
+function chartsAsOf_() {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - (d.getDay() === 0 ? 7 : d.getDay())); // the last Sunday before today
+  return d;
+}
+
+function fmtDay_(d) {
+  return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+}
+
+// Year-to-date charts: the as-of Sunday's year, except while that Sunday is in January,
+// when they show the whole previous year as a recap.
+function chartYear_() {
+  const asOf = chartsAsOf_();
+  const year = asOf.getMonth() === 0 ? asOf.getFullYear() - 1 : asOf.getFullYear();
+  return {
+    year: year,
+    start: year + '-01-01',
+    end: asOf.getFullYear() === year ? fmtDay_(asOf) : year + '-12-31'
+  };
+}
+
 function doAllMetrics() {
   getPaxMetricsBQ();
   getRZMetricsBQ();
@@ -1476,6 +1500,7 @@ function writeToSheet(sheetName, headers, rows) {
  * Replacement for getpaxmetrics()
  */
 function getPaxMetricsBQ() {
+const yr = chartYear_();
 
 const excludeClause = EXCLUDED_PAX.length
   ? "AND a.f3_name NOT IN (" + EXCLUDED_PAX.map(n => "'" + n + "'").join(',') + ") "
@@ -1490,8 +1515,8 @@ const sql =
 "FROM `f3data.analytics.attendance_info` a " +
 "LEFT JOIN `f3data.analytics.event_info` e " +
 "  ON a.event_instance_id = e.id " +
-"WHERE a.start_date >= DATE '2026-01-01' " +
-"  AND a.start_date <= DATE '2026-12-31' " +
+"WHERE a.start_date >= DATE '" + yr.start + "' " +
+"  AND a.start_date <= DATE '" + yr.end + "' " +
 "  AND ((e.ao_name IN ('The Fountain','The Farm','The Plant','The Clocktower','The Yard','The Factory','The Floor','The Redzone','The Show','The Dock','the_downrange') " +
 "  AND CAST(region_org_id AS STRING) = '38363') " +
 "   or (a.home_region_id = 38363 and region_org_id <> 38363)) "
@@ -1504,15 +1529,16 @@ const sql =
   const sheet = writeToSheet('pax', result.headers, result.rows);
 
   // ---- replicate your append + sort logic ----
-  appendAndResortBQ(sheet);
+  appendAndResortBQ(sheet, yr);
 }
 
 function getRZMetricsBQ() {
+const yr = chartYear_();
 const sql = 
 "SELECT a.f3_name AS PAX, COUNT(*) AS BEATDOWNS FROM `f3data.analytics.attendance_info` a LEFT JOIN `f3data.analytics.event_info` e " +
 "  ON a.event_instance_id = e.id " +
-"WHERE a.start_date >= DATE '2026-01-01' " +
-"  AND a.start_date <= DATE '2026-12-31' " +
+"WHERE a.start_date >= DATE '" + yr.start + "' " +
+"  AND a.start_date <= DATE '" + yr.end + "' " +
 "  AND e.ao_name IN ('The Redzone') " +
 "  AND CAST(e.region_org_id AS STRING) = '38363' " +
 " Group by a.f3_name " +
@@ -1527,14 +1553,16 @@ const sql =
 /**
  * Port of your append + sort logic
  */
-function appendAndResortBQ(sheet) {
+function appendAndResortBQ(sheet, yr) {
 
   const lastRowAD = sheet.getRange('A:A').getLastRow();
 
   const src = sheet
     .getRange(2, 7, sheet.getLastRow() - 1, 4)
     .getValues()
-    .filter(r => r.some(v => v !== ''));
+    .filter(r => r.some(v => v !== ''))
+    // hand-added rows count only in the chart's year, up to the as-of Sunday
+    .filter(r => !yr || !r[0] || (fmtDay_(new Date(r[0])) >= yr.start && fmtDay_(new Date(r[0])) <= yr.end));
 
   if (src.length === 0) return;
 
@@ -1548,18 +1576,21 @@ function appendAndResortBQ(sheet) {
 }
 
 function getAOAvgAttendanceBQ() {
+const asOf = fmtDay_(chartsAsOf_());
 
 const sql =
   "SELECT " +
-  "  FORMAT_DATE('%m (%b)', DATE_TRUNC(start_date, MONTH)) AS bd_month, " +
+  "  FORMAT_DATE('%Y-%m (%b)', DATE_TRUNC(start_date, MONTH)) AS bd_month, " +
   "  ao_name AS ao, " +
   "  ROUND(AVG(pax_count), 1) AS avg_pax " +
   "FROM `f3data.analytics.event_info` " +
-  "WHERE start_date >= DATE_SUB(DATE_TRUNC(CURRENT_DATE(), MONTH), INTERVAL 2 MONTH) " +
+  "WHERE start_date >= DATE_SUB(DATE_TRUNC(DATE '" + asOf + "', MONTH), INTERVAL 2 MONTH) " +
+  "  AND start_date <= DATE '" + asOf + "' " +
   "  AND CAST(region_org_id AS STRING) = '38363' " +
   "  AND ao_name IS NOT NULL " +
   "  AND ao_name NOT IN ('2nd F','Farm Bible Preruck','BTown Y Ruck','BlackOps','BTown Y Book Study','the_downrange') " +
-  "GROUP BY bd_month, ao_name";
+  "GROUP BY bd_month, ao_name " +
+  "ORDER BY bd_month, ao_name";
 
   const result = runBigQuery(sql);
   writeToSheet('ao_avg', result.headers, result.rows);
@@ -1634,12 +1665,15 @@ function normalizeSheetDate(value) {
 }
 
 function getUniquePaxCountBQ() {
+  // Monday-to-Sunday weeks, the last 10 full ones up to the as-of Sunday
+  const asOf = fmtDay_(chartsAsOf_());
   const sql =
     "SELECT " +
-    "  DATE_SUB(a.start_date, INTERVAL EXTRACT(DAYOFWEEK FROM a.start_date) - 1 DAY) AS start_of_week, " +
+    "  DATE_TRUNC(a.start_date, WEEK(MONDAY)) AS start_of_week, " +
     "  COUNT(DISTINCT a.f3_name) AS distinct_pax " +
     "FROM `f3data.analytics.attendance_info` a " +
-    "WHERE DATE_SUB(a.start_date, INTERVAL EXTRACT(DAYOFWEEK FROM a.start_date) - 1 DAY) >= DATE_SUB(CURRENT_DATE(), INTERVAL 10 WEEK) " +
+    "WHERE a.start_date <= DATE '" + asOf + "' " +
+    "  AND a.start_date > DATE_SUB(DATE '" + asOf + "', INTERVAL 10 WEEK) " +
     "  AND CAST(a.home_region_id AS STRING) = '38363' " +
     "GROUP BY start_of_week " +
     "ORDER BY start_of_week";
@@ -1679,7 +1713,7 @@ function getUniquePaxCountBQ() {
   function weekStart(d) {
     const dt = new Date(d);
     dt.setHours(0, 0, 0, 0);
-    dt.setDate(dt.getDate() - dt.getDay());
+    dt.setDate(dt.getDate() - ((dt.getDay() + 6) % 7)); // Monday
     return Utilities.formatDate(dt, Session.getScriptTimeZone(), 'yyyy-MM-dd');
   }
 
