@@ -452,6 +452,7 @@ const milestotal    = '2026 Miles';
 
 function sendAllTheCharts() {
   doAllMetrics();
+  SpreadsheetApp.flush(); // let the charts pick up the new data before they are drawn
   sendAveragePAXPerAOChart();
   sendBeatdownChartToSlack();
   sendRedZoneChartToSlack();
@@ -1526,10 +1527,7 @@ const sql =
 
   Logger.log(sql);
   const result = runBigQuery(sql);
-  const sheet = writeToSheet('pax', result.headers, result.rows);
-
-  // ---- replicate your append + sort logic ----
-  appendAndResortBQ(sheet, yr);
+  writeToSheet('pax', result.headers, result.rows);
 }
 
 function getRZMetricsBQ() {
@@ -1548,31 +1546,6 @@ const sql =
   const result = runBigQuery(sql);
   const sheet = writeToSheet('redzone', result.headers, result.rows);
 
-}
-
-/**
- * Port of your append + sort logic
- */
-function appendAndResortBQ(sheet, yr) {
-
-  const lastRowAD = sheet.getRange('A:A').getLastRow();
-
-  const src = sheet
-    .getRange(2, 7, sheet.getLastRow() - 1, 4)
-    .getValues()
-    .filter(r => r.some(v => v !== ''))
-    // hand-added rows count only in the chart's year, up to the as-of Sunday
-    .filter(r => !yr || !r[0] || (fmtDay_(new Date(r[0])) >= yr.start && fmtDay_(new Date(r[0])) <= yr.end));
-
-  if (src.length === 0) return;
-
-  sheet.getRange(lastRowAD + 1, 1, src.length, 4).setValues(src);
-
-  sheet.getRange(2, 1, lastRowAD + src.length - 1, 4)
-    .sort([
-      { column: 4, ascending: false },
-      { column: 3, ascending: true }
-    ]);
 }
 
 function getAOAvgAttendanceBQ() {
@@ -1614,47 +1587,6 @@ function getBDAttendanceBQ() {
   if (sheet.getLastRow() > 1) {
     sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).setNumberFormat("M-dd");
   }
-
-  // increment counts from pax!G:G -- for non slack users
-  const ss = SpreadsheetApp.getActive();
-  const paxSheet = ss.getSheetByName('pax');
-
-  const paxLastRow = paxSheet.getLastRow();
-  if (paxLastRow < 2) return;
-
-  const paxDates = paxSheet.getRange(2, 7, paxLastRow - 1, 1)
-    .getValues()
-    .flat()
-    .filter(String)
-    .map(function (d) {
-      return normalizeSheetDate(d);
-    });
-
-  const bdLastRow = sheet.getLastRow();
-  if (bdLastRow < 2) return;
-
-  const bdRange = sheet.getRange(2, 1, bdLastRow - 1, 2);
-  const bdData = bdRange.getValues();
-
-  const dateMap = {};
-  bdData.forEach(function (r, i) {
-    dateMap[normalizeSheetDate(r[0])] = i;
-  });
-
-  paxDates.forEach(function (d) {
-    if (dateMap[d] !== undefined) {
-      bdData[dateMap[d]][1] = Number(bdData[dateMap[d]][1] || 0) + 1;
-    }
-  });
-
-  bdRange.setValues(bdData);
-
-  // re-apply format after writing updated values
-  if (sheet.getLastRow() > 1) {
-    sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).setNumberFormat("M-dd");
-  }
-
-  sheet.autoResizeColumns(1, 2);
 }
 
 function normalizeSheetDate(value) {
@@ -1697,48 +1629,6 @@ function getUniquePaxCountBQ() {
   if (output.length > 1) {
     sheet.getRange(2, 1, output.length - 1, 1).setNumberFormat("MM-dd");
   }
-
-  /* ---- increment from pax! (unique pax per week) ---- */
-
-  const ss = SpreadsheetApp.getActive();
-  const paxSheet = ss.getSheetByName('pax');
-
-  if (paxSheet.getLastRow() < 2 || sheet.getLastRow() < 2) return;
-
-  const paxData = paxSheet
-    .getRange(2, 7, paxSheet.getLastRow() - 1, 2) // G:H (date, pax)
-    .getValues()
-    .filter(function (r) { return r[0] && r[1]; });
-
-  function weekStart(d) {
-    const dt = new Date(d);
-    dt.setHours(0, 0, 0, 0);
-    dt.setDate(dt.getDate() - ((dt.getDay() + 6) % 7)); // Monday
-    return Utilities.formatDate(dt, Session.getScriptTimeZone(), 'yyyy-MM-dd');
-  }
-
-  const weeklyPax = new Set();
-  paxData.forEach(function (row) {
-    weeklyPax.add(weekStart(row[0]) + '|' + row[1]);
-  });
-
-  const range = sheet.getRange(2, 1, sheet.getLastRow() - 1, 2);
-  const data = range.getValues();
-
-  const map = {};
-  data.forEach(function (r, i) {
-    map[toDateKey(r[0])] = i;
-  });
-
-  weeklyPax.forEach(function (k) {
-    const wk = k.split('|')[0];
-    if (map[wk] !== undefined) {
-      data[map[wk]][1] = Number(data[map[wk]][1] || 0) + 1;
-    }
-  });
-
-  range.setValues(data);
-  sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).setNumberFormat("MM-dd");
   sheet.autoResizeColumns(1, 2);
 }
 
