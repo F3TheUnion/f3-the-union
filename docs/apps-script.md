@@ -52,10 +52,10 @@ that crosses between them:
 | `AO_SITEQ` (~line 69) | slug — `the_fountain` | Maps AO → site Q's F3 name (e.g. `Puppy mill`) |
 | `AO_CONFIG` (~line 92) | display name — `The Fountain` | Maps AO → channel ID, enabled flag, `weeksAhead` |
 
-They cover the same 13 AOs and now sit adjacent at the top of the file, so a change to one is
+They cover the same 12 AOs and now sit adjacent at the top of the file, so a change to one is
 hard to make without seeing the other. `AO_SITEQ` is keyed by slug, `AO_CONFIG` by display
-name — `aoSlug_()` joins them. Note `Peach` is site Q for **two** AOs
-(`the_breakroom` and `the_clocktower`).
+name — `aoSlug_()` joins them.
+A site Q may cover several AOs (none does right now); they get one DM.
 
 ## Function map
 
@@ -169,7 +169,7 @@ Several AOs:
 ```
 *Open Q slots you need to fill:*
 
-*The Breakroom* (next 2 weeks)
+*The Plant* (next 2 weeks)
 • Mon, Sep 14
 • Wed, Sep 16
 
@@ -189,8 +189,8 @@ The slots still get seen if the DM can't be delivered:
 - **AO missing from `AO_SITEQ`** — posted to its AO channel, logged as
   `no site Q in AO_SITEQ, falling back to channel`.
 
-Because a site Q's whole bucket shares one lookup, a failure for Peach falls back for both
-The Breakroom and The Clocktower together.
+Because a site Q's whole bucket shares one lookup, a failure falls back for all of that site Q's
+AOs together.
 
 ### Debugging
 

@@ -24,7 +24,6 @@ const COMMZQ = 'Floppy Disk';
 const SLACK_CHANNEL_DEBUGGING                = 'C03TPUJ5WSV';
 const SLACK_CHANNEL_KOG                      = 'C0A6L8T2D2T';
 const SLACK_CHANNEL_3RD_F_FAITH              = 'C03RXQ9E12T';
-const SLACK_CHANNEL_THE_BREAKROOM            = 'C03S5PGKZ1C';
 const SLACK_CHANNEL_QSCHEDULE_CALENDAR       = 'C03S5R67XK8';
 const SLACK_CHANNEL_MUMBLECHATTER            = 'C03S98T4GR3';
 const SLACK_CHANNEL_2ND_F_FELLOWSHIP         = 'C03S9A96DRB';
@@ -82,7 +81,6 @@ const SLACK_CHANNEL_KIDS_SUMMER_2025         = 'C090QA8KC2G';
 const SLACK_CHANNEL_TRAINING_DUMP            = 'C09DJCYCNJ0';
 
 const AO_SITEQ = [
-  { ao: 'the_breakroom', siteQ: 'Peach' },
   { ao: 'the_clocktower', siteQ: 'Peach' },
   { ao: 'the_dock', siteQ: 'Outhouse' },
   { ao: 'the_factory', siteQ: 'Charlotte' },
@@ -117,7 +115,6 @@ const AO_CONFIG = [
   { ao: 'The Dock',       channelId: SLACK_CHANNEL_THE_DOCK,       enabled: true, weeksAhead: 2 },
   { ao: 'The Cafeteria',  channelId: SLACK_CHANNEL_THE_CAFETERIA,  enabled: true, weeksAhead: 2 },
   { ao: 'The Forge',      channelId: SLACK_CHANNEL_THE_FORGE,      enabled: true, weeksAhead: 2 },
-  { ao: 'The Breakroom',  channelId: SLACK_CHANNEL_THE_BREAKROOM,  enabled: false, weeksAhead: 2 },
 ];
 
 function getAoToSiteQMap() {
@@ -1955,7 +1952,7 @@ function postOpenQSlotsToAOChannels() {
 /**
  * DMs each site Q the open Q slots at the AO(s) they run.
  *
- * A site Q who covers more than one AO (e.g. Peach: The Breakroom + The Clocktower)
+ * A site Q who covers more than one AO (none do right now)
  * gets ONE DM listing every AO. If the site Q can't be resolved in Slack, that AO's
  * slots fall back to being posted in the AO channel so they still get seen.
  */
