@@ -43,15 +43,28 @@
     <li>Beatdowns count at Union AOs, and anywhere else you post as a Union man.</li>
     <li>One beatdown per AO per day. A BlackOps and a beatdown on the same day both count.</li>
     <li>Over a cap, your earliest events of the week count.</li>
-    <li>Anyone can log PreWork or an FNG for any man.</li>
+    <li>Anyone can log PreWork, an FNG or a bonus for any man.</li>
   </ul>
+
+  <h2>Bonuses</h2>
+  <ul id="bonuses"><li>None yet.</li></ul>
+  <p>Bonuses have no cap. Log them on the <a href="./">KoG page</a>.</p>
 
   <h2>Scoring</h2>
   <ul>
-    <li>Your week = your points ÷ 3. Three points is 100%; FNGs can push it higher.</li>
+    <li>Your week = your points ÷ 3. Three points is 100%; FNGs and bonuses can push it higher.</li>
     <li>Your team's week = the average of its men. A man with no points counts as 0%.</li>
     <li>Standings = each team's average over the weeks so far.</li>
     <li>Standings post to Slack every night at 8 pm.</li>
   </ul>
+  <script>
+    fetch('/api/kog/season').then((r) => r.json()).then((data) => {
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+      if (data.bonuses?.length) {
+        document.getElementById('bonuses').innerHTML = data.bonuses
+          .map((b) => `<li>${esc(b.name)}: ${b.points} ${b.points === 1 ? 'point' : 'points'}</li>`).join('');
+      }
+    }).catch(() => {});
+  </script>
 </body>
 </html>

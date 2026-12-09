@@ -2,9 +2,12 @@
 
 Decided with Michael 2026-12-08. Replaces the Google Sheet scoring described in `kog-rules.md`.
 
-## Going live (not done yet; Michael says when)
+## Going live
 
-Built and tested locally 2026-12-08, committed, **not pushed**. In this order:
+Steps 1–6 done 2026-12-09 (migration 0016, secret, push, Apps Script trigger and test run).
+The site's secret is set in the Cloudflare dashboard: the project's API token can't edit Pages
+settings. New migrations (0017 bonuses) go to production with `wranglerF3 d1 migrations apply
+f3_the_union --remote` before the push. In this order:
 
 1. **AOs:** decided 2026-12-08, the same beatdown AOs as the YTD Beatdowns chart plus BlackOps
    (`KOG_AOS` in the Apps Script). Change that list later if needed.
@@ -40,7 +43,7 @@ Built and tested locally 2026-12-08, committed, **not pushed**. In this order:
 | BlackOps | BigQuery attendance (AO named `BlackOps`) | shares the 3 with beatdowns |
 | PreWork | logged on the site | 2 a week |
 | FNG brought | logged on the site | none |
-| Bonus | logged on the site, any number of points, with a reason | none |
+| Bonus | logged on the site, picked from the season's bonus list | none |
 
 - The same man at the same AO on the same day counts once. A BlackOps and a beatdown on the
   same day are two AOs, so both count.
@@ -55,6 +58,9 @@ All in D1 (`migrations/0016_kog.sql`):
 
 - `kog_seasons`, `kog_teams`, `kog_members` — set up by the KoG admins (Shrink, Floppy Disk, Quaker;
   `people.is_kog_admin`) on `/pax/kog/teams.html`. Only they can form teams.
+- `kog_bonuses` — each season's bonus list (name, points), kept by the KoG admins on the teams
+  page and shown on `/pax/kog/rules.html`. Deleting one hides it; bonuses already logged keep
+  their points (`migrations/0017_kog_bonuses.sql`).
 - `kog_entries` — PreWork, FNGs and bonuses. Anyone logged in can log for any man on any team;
   each entry keeps who logged it. The logger or a KoG admin can delete it.
 - `kog_attendance` — the season's beatdowns and BlackOps, replaced nightly by the Apps Script.

@@ -27,15 +27,14 @@
       <div class="kinds">
         <label><input type="radio" name="kind" value="prework" checked /> PreWork</label>
         <label><input type="radio" name="kind" value="fng" /> FNG</label>
-        <label><input type="radio" name="kind" value="bonus" /> Bonus</label>
+        <label id="bonus-kind" class="hidden"><input type="radio" name="kind" value="bonus" /> Bonus</label>
       </div>
       <div class="form-grid" style="margin-top:0.8rem;">
         <label>Date <input id="date" type="date" required /></label>
         <label>Team <select id="team"></select></label>
         <label id="fng-wrap" class="hidden">FNG's name <input id="fng-name" maxlength="80" /></label>
-        <label id="points-wrap" class="hidden">Points <input id="points" type="number" min="1" max="50" value="1" /></label>
+        <label id="bonus-wrap" class="hidden">Bonus <select id="bonus"></select></label>
       </div>
-      <label id="reason-wrap" class="hidden" style="margin-top:0.8rem;">Reason <input id="reason" maxlength="200" placeholder="e.g. M Convo, Kotter: Mouserat" /></label>
       <div style="margin-top:0.8rem;"><strong>Who</strong><div id="men" class="men"></div></div>
       <div style="margin-top:0.8rem;"><button type="submit">Log it</button></div>
       <div id="form-status" class="status"></div>
@@ -79,8 +78,7 @@
     function showKindFields() {
       const k = kind();
       $('fng-wrap').classList.toggle('hidden', k !== 'fng');
-      $('points-wrap').classList.toggle('hidden', k !== 'bonus');
-      $('reason-wrap').classList.toggle('hidden', k !== 'bonus');
+      $('bonus-wrap').classList.toggle('hidden', k !== 'bonus');
     }
 
     function renderMen() {
@@ -121,15 +119,11 @@
       const personIds = [...document.querySelectorAll('#men input:checked')].map((el) => el.value);
       const payload = { seasonId: season.id, kind: kind(), date: $('date').value, personIds };
       if (payload.kind === 'fng') payload.note = $('fng-name').value;
-      if (payload.kind === 'bonus') {
-        payload.points = Number($('points').value);
-        payload.note = $('reason').value;
-      }
+      if (payload.kind === 'bonus') payload.bonusId = $('bonus').value;
       try {
         const data = await api('/kog/entries', { method: 'POST', body: JSON.stringify(payload) });
         status.textContent = `Logged for ${data.count} ${data.count === 1 ? 'man' : 'men'}.`;
         $('fng-name').value = '';
-        $('reason').value = '';
         await loadEntries();
       } catch (err) {
         status.className = 'status error';
@@ -156,6 +150,8 @@
         const myTeam = teams.find((t) => t.members.some((m) => m.id === me.id));
         $('team').innerHTML = teams.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
         if (myTeam) $('team').value = myTeam.id;
+        $('bonus').innerHTML = data.bonuses.map((b) => `<option value="${esc(b.id)}">${esc(b.name)} (+${b.points})</option>`).join('');
+        $('bonus-kind').classList.toggle('hidden', !data.bonuses.length);
         renderMen();
         showKindFields();
         $('log-panel').classList.remove('hidden');

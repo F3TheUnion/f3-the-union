@@ -1791,6 +1791,8 @@ async function kogRoute(ctx, person, method, rest, url) {
   if (method === 'POST' && a === 'teams' && !b) { assertKogAdmin(person); return await kogSaveTeam(ctx, null); }
   if (method === 'PUT' && a === 'teams' && b && !c) { assertKogAdmin(person); return await kogSaveTeam(ctx, b); }
   if (method === 'DELETE' && a === 'teams' && b && !c) { assertKogAdmin(person); return await kogDeleteTeam(ctx, b); }
+  if (method === 'POST' && a === 'bonuses' && !b) { assertKogAdmin(person); return await kogSaveBonus(ctx); }
+  if (method === 'DELETE' && a === 'bonuses' && b && !c) { assertKogAdmin(person); return await kogDeleteBonus(ctx, b); }
   if (method === 'PUT' && a === 'members' && !b) { assertKogAdmin(person); return await kogSetMember(ctx); }
   if (method === 'GET' && a === 'bq-users' && !b) { assertKogAdmin(person); return await kogListBqUsers(ctx); }
   if (method === 'PUT' && a === 'people' && b && c === 'f3-user-id') { assertKogAdmin(person); return await kogSetF3UserId(ctx, b); }
@@ -1806,7 +1808,7 @@ async function kogSeasonDetail(ctx, seasonId) {
   const season = seasonId
     ? await ctx.env.DB.prepare('SELECT * FROM kog_seasons WHERE id = ?').bind(seasonId).first()
     : await activeKogSeason(ctx);
-  if (!season) return json({ ok: true, season: null, teams: [] });
+  if (!season) return json({ ok: true, season: null, teams: [], bonuses: [] });
   const teams = await ctx.env.DB.prepare('SELECT id, name FROM kog_teams WHERE season_id = ? ORDER BY lower(name)')
     .bind(season.id)
     .all();
@@ -1824,11 +1826,37 @@ async function kogSeasonDetail(ctx, seasonId) {
   for (const m of members.results) {
     (byTeam[m.team_id] ||= []).push({ id: m.id, f3Name: m.f3_name, f3UserId: m.f3_user_id, bqName: m.bq_name });
   }
+  const bonuses = await ctx.env.DB.prepare(
+    'SELECT id, name, points FROM kog_bonuses WHERE season_id = ? AND deleted_at IS NULL ORDER BY lower(name)',
+  )
+    .bind(season.id)
+    .all();
   return json({
     ok: true,
     season: mapKogSeason(season),
     teams: teams.results.map((t) => ({ id: t.id, name: t.name, members: byTeam[t.id] || [] })),
+    bonuses: bonuses.results,
   });
+}
+
+async function kogSaveBonus(ctx) {
+  const input = await body(ctx);
+  const season = await getKogSeason(ctx, input.seasonId);
+  const name = requireText(input.name, 'Bonus name', 80);
+  const points = Number(input.points);
+  if (!Number.isInteger(points) || points < 1 || points > 50) throw new ApiError('VALIDATION_ERROR', 'Bonus points must be a whole number from 1 to 50.');
+  await ctx.env.DB.prepare('INSERT INTO kog_bonuses (id, season_id, name, points) VALUES (?, ?, ?, ?)')
+    .bind(id(), season.id, name, points)
+    .run();
+  return await kogSeasonDetail(ctx, season.id);
+}
+
+// Soft delete: bonuses already logged keep their points.
+async function kogDeleteBonus(ctx, bonusId) {
+  const bonus = await ctx.env.DB.prepare('SELECT season_id FROM kog_bonuses WHERE id = ? AND deleted_at IS NULL').bind(bonusId).first();
+  if (!bonus) throw new ApiError('NOT_FOUND', 'Bonus not found.', 404);
+  await ctx.env.DB.prepare('UPDATE kog_bonuses SET deleted_at = ? WHERE id = ?').bind(nowIso(), bonusId).run();
+  return await kogSeasonDetail(ctx, bonus.season_id);
 }
 
 async function kogSaveSeason(ctx, seasonId) {
@@ -2000,9 +2028,12 @@ async function kogCreateEntries(ctx, actor) {
   let note = null;
   if (kind === 'fng') note = requireText(input.note, 'The FNG’s name', 80);
   if (kind === 'bonus') {
-    points = Number(input.points);
-    if (!Number.isInteger(points) || points < 1 || points > 50) throw new ApiError('VALIDATION_ERROR', 'Bonus points must be a whole number from 1 to 50.');
-    note = requireText(input.note, 'The reason', 200);
+    const bonus = await ctx.env.DB.prepare('SELECT name, points FROM kog_bonuses WHERE id = ? AND season_id = ? AND deleted_at IS NULL')
+      .bind(String(input.bonusId || ''), season.id)
+      .first();
+    if (!bonus) throw new ApiError('VALIDATION_ERROR', 'Choose a bonus.');
+    points = bonus.points;
+    note = bonus.name;
   }
   const personIds = [...new Set(Array.isArray(input.personIds) ? input.personIds.map(String) : [])];
   if (!personIds.length) throw new ApiError('VALIDATION_ERROR', 'Choose at least one man.');
