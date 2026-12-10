@@ -14,7 +14,7 @@
   },
   "devDependencies": {
     "sharp": "^0.35.6",
-    "wrangler": "^4.171.0",
+    "wrangler": "^4.173.0",
     "xlsx": "^0.18.5"
   }
 }
