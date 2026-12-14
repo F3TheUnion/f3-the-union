@@ -1,0 +1,5 @@
+# Cloudflare Pages response headers.
+
+# Logos and pictures keep their names when replaced, so only a day.
+/media/*
+  Cache-Control: public, max-age=86400
