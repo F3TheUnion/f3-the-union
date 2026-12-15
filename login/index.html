@@ -32,6 +32,7 @@
       </form>
 
       <div id="login-status" class="status" role="status"></div>
+      <img id="display-name-help" src="/media/slack-display-name.jpg" width="921" height="572" alt="Slack profile edit screen with the Display name field circled" style="display:none;width:100%;height:auto;border-radius:6px;margin-top:0.75rem" />
     </section>
   </main>
 
@@ -45,9 +46,18 @@
     const requestedNext = params.get('next') || '/pax/';
     const nextPath = requestedNext === '/pax' || requestedNext.startsWith('/pax/') ? requestedNext : '/pax/';
 
-    function setStatus(message, isError = false) {
+    const displayNameHelp = document.getElementById('display-name-help');
+
+    function setStatus(message, isError = false, code = '') {
       statusEl.textContent = message;
       statusEl.className = `status${isError ? ' error' : ''}`;
+      displayNameHelp.style.display = code === 'SLACK_PROFILE_UPDATE_REQUIRED' ? 'block' : 'none';
+    }
+
+    function apiError(data, fallback) {
+      const err = new Error(data?.error?.message || fallback);
+      err.code = data?.error?.code || '';
+      return err;
     }
 
     async function checkExistingSession() {
@@ -69,12 +79,12 @@
           body: JSON.stringify({ email: emailInput.value }),
         });
         const data = await res.json();
-        if (!res.ok || !data.ok) throw new Error(data?.error?.message || 'Unable to send code.');
+        if (!res.ok || !data.ok) throw apiError(data, 'Unable to send code.');
         codeForm.classList.remove('hidden');
         codeInput.focus();
         setStatus(data.devAuthBypass ? `Dev mode: use ${data.devLoginCode || '000000'}.` : 'Code sent. Check your email.');
       } catch (err) {
-        setStatus(err.message || 'Unable to send code.', true);
+        setStatus(err.message || 'Unable to send code.', true, err.code);
       } finally {
         button.disabled = false;
       }
@@ -92,10 +102,10 @@
           body: JSON.stringify({ email: emailInput.value, code: codeInput.value }),
         });
         const data = await res.json();
-        if (!res.ok || !data.ok) throw new Error(data?.error?.message || 'Login failed.');
+        if (!res.ok || !data.ok) throw apiError(data, 'Login failed.');
         window.location.href = nextPath;
       } catch (err) {
-        setStatus(err.message || 'Login failed.', true);
+        setStatus(err.message || 'Login failed.', true, err.code);
       } finally {
         button.disabled = false;
       }
