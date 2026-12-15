@@ -571,6 +571,10 @@ textarea {
   color: #8d2f1b;
 }
 
+.hidden {
+  display: none !important;
+}
+
 .principles-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
