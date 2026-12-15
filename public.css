@@ -564,6 +564,7 @@ textarea {
   min-height: 1.4rem;
   color: var(--olive-dark);
   font-weight: 800;
+  white-space: pre-line;
 }
 
 .status.error {

@@ -363,7 +363,10 @@ async function provisionPersonFromSlack(ctx, email, existing = null) {
     });
     throw new ApiError(
       'SLACK_PROFILE_UPDATE_REQUIRED',
-      'Your Slack display name is missing. Update your Slack display name to your F3 name, then try again.',
+      'Your Slack display name is blank. Set it to your F3 name, then try again.\n\n' +
+        'Phone (Slack app): tap your profile picture (bottom right, "You") → tap your name at the top → Edit → type your F3 name in "Display name" → Save.\n\n' +
+        'Computer: click your profile picture (top right) → Profile → Edit → type your F3 name in "Display name" → Save Changes.\n\n' +
+        'Your full name can stay as is. Only "Display name" needs your F3 name.',
       403,
     );
   }
