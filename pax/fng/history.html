@@ -453,9 +453,18 @@
 
     function locationOptions(current) {
       const locations = [
-        'The Farm', 'The Yard', 'The Factory', 'The Plant', 'The Redzone',
-        'The Dock', 'The Cafeteria', 'The Floor', 'The Forge',
-        'The Clocktower', 'The Fountain', 'The Show',
+        'The Farm (Navin Elementary)',
+        'The Yard (Memorial Pavilion)',
+        'The Factory (Memorial Stadium)',
+        'The Plant (Eljer Park)',
+        'The Redzone (Ray Lewis Park)',
+        'The Dock (Richwood Lake)',
+        'The Cafeteria (Kroger)',
+        'The Floor (Ace Parking Lot)',
+        'The Forge (Richwood Park)',
+        'The Clocktower (Plain City Elementary)',
+        'The Fountain (Bellefontaine Middle School)',
+        'The Show (Richwood Fairgrounds)',
       ];
       return locations.map((l) =>
         `<option value="${esc(l)}" ${l === current ? 'selected' : ''}>${esc(l)}</option>`

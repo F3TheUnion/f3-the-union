@@ -13,18 +13,18 @@ const SITE_Q_CHANNEL_ID = 'C03T6Q9CPDX';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const FNG_LOCATIONS = [
-  { name: 'The Farm',       slackChannelId: 'C03SC9U3JCB' },
-  { name: 'The Yard',       slackChannelId: 'C03SCB1G343' },
-  { name: 'The Factory',    slackChannelId: 'C03SEQVDJ3E' },
-  { name: 'The Plant',      slackChannelId: 'C03SR2R5AMP' },
-  { name: 'The Redzone',    slackChannelId: 'C04D8JHJHPS' },
-  { name: 'The Dock',       slackChannelId: 'C05LTUXCSCF' },
-  { name: 'The Cafeteria',  slackChannelId: 'C04MJLJ8MJB' },
-  { name: 'The Floor',      slackChannelId: 'C04MS0UJHP0' },
-  { name: 'The Forge',      slackChannelId: 'C08CNFCKKD2' },
-  { name: 'The Clocktower', slackChannelId: 'C08PSLE3VUM' },
-  { name: 'The Fountain',   slackChannelId: 'C07E8QBMJ58' },
-  { name: 'The Show',       slackChannelId: 'C066VQJLJGL' },
+  { name: 'The Farm (Navin Elementary)', slackChannelId: 'C03SC9U3JCB' },
+  { name: 'The Yard (Memorial Pavilion)', slackChannelId: 'C03SCB1G343' },
+  { name: 'The Factory (Memorial Stadium)', slackChannelId: 'C03SEQVDJ3E' },
+  { name: 'The Plant (Eljer Park)', slackChannelId: 'C03SR2R5AMP' },
+  { name: 'The Redzone (Ray Lewis Park)', slackChannelId: 'C04D8JHJHPS' },
+  { name: 'The Dock (Richwood Lake)', slackChannelId: 'C05LTUXCSCF' },
+  { name: 'The Cafeteria (Kroger)', slackChannelId: 'C04MJLJ8MJB' },
+  { name: 'The Floor (Ace Parking Lot)', slackChannelId: 'C04MS0UJHP0' },
+  { name: 'The Forge (Richwood Park)', slackChannelId: 'C08CNFCKKD2' },
+  { name: 'The Clocktower (Plain City Elementary)', slackChannelId: 'C08PSLE3VUM' },
+  { name: 'The Fountain (Bellefontaine Middle School)', slackChannelId: 'C07E8QBMJ58' },
+  { name: 'The Show (Richwood Fairgrounds)', slackChannelId: 'C066VQJLJGL' },
 ];
 const FNG_LOCATION_NAMES = new Set(FNG_LOCATIONS.map((l) => l.name));
 const DOW_LABELS = {
