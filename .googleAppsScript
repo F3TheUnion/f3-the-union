@@ -677,9 +677,11 @@ function sendRedZoneChartToSlack() {
 
 const KOG_SITE = 'https://f3theunion.com';
 const KOG_SCORING_URL = KOG_SITE + '/kog/scoring.html';
+// 1st F beatdown AOs: the YTD Beatdowns chart (pax tab). Add new beatdown AOs here.
+const BD_AOS = ['The Fountain', 'The Farm', 'The Plant', 'The Clocktower', 'The Yard', 'The Factory',
+  'The Floor', 'The Redzone', 'The Show', 'The Dock', 'the_downrange', '1st F'];
 // AOs that count for KoG: the same beatdowns as the YTD Beatdowns chart, plus BlackOps.
-const KOG_AOS = ['The Fountain', 'The Farm', 'The Plant', 'The Clocktower', 'The Yard', 'The Factory',
-  'The Floor', 'The Redzone', 'The Show', 'The Dock', 'the_downrange', 'BlackOps'];
+const KOG_AOS = BD_AOS.concat(['BlackOps']);
 
 function kogNightly() {
   const season = kogSiteRequest_('get', null).season;
@@ -919,7 +921,7 @@ const sql =
 "  ON a.event_instance_id = e.id " +
 "WHERE a.start_date >= DATE '" + yr.start + "' " +
 "  AND a.start_date <= DATE '" + yr.end + "' " +
-"  AND ((e.ao_name IN ('The Fountain','The Farm','The Plant','The Clocktower','The Yard','The Factory','The Floor','The Redzone','The Show','The Dock','the_downrange') " +
+"  AND ((e.ao_name IN (" + BD_AOS.map(n => "'" + n + "'").join(',') + ") " +
 "  AND CAST(region_org_id AS STRING) = '38363') " +
 "   or (a.home_region_id = 38363 and region_org_id <> 38363)) "
 + excludeClause +
