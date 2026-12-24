@@ -679,7 +679,7 @@ const KOG_SITE = 'https://f3theunion.com';
 const KOG_SCORING_URL = KOG_SITE + '/kog/scoring.html';
 // 1st F beatdown AOs: the YTD Beatdowns chart (pax tab). Add new beatdown AOs here.
 const BD_AOS = ['The Fountain', 'The Farm', 'The Plant', 'The Clocktower', 'The Yard', 'The Factory',
-  'The Floor', 'The Redzone', 'The Show', 'The Dock', 'the_downrange', '1st F'];
+  'The Floor', 'The Redzone', 'The Show', 'The Dock', 'the_downrange'];
 // AOs that count for KoG: the same beatdowns as the YTD Beatdowns chart, plus BlackOps.
 const KOG_AOS = BD_AOS.concat(['BlackOps']);
 
