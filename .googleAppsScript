@@ -7,14 +7,754 @@
 // Sections below are marked with ==== banners. Secrets come from Script
 // Properties, never from this file. See docs/apps-script.md.
 
-// ============================================================================
-// CONFIG
-// ============================================================================
-
 // DEBUG_ON reroutes BOTH channel posts (getTargetChannel_) and site Q DMs
 // (sendSiteQDM_) to the debugging channel / the Comms Q. Turn it on before
 // testing anything that messages real people.
-const DEBUG_ON = false;
+const DEBUG_ON = true;
+
+// ============================================================================
+// RUN THESE - the Run list shows functions in the order they appear here.
+// Names ending in _ are helpers and are hidden from that list. Do not rename the
+// functions in this section: the scheduled triggers are bound to their names.
+// ============================================================================
+
+// ---------- Everything ----------
+
+function sendAllTheCharts() {
+  doAllMetrics();
+  SpreadsheetApp.flush(); // let the charts pick up the new data before they are drawn
+  sendAveragePAXPerAOChart();
+  sendBeatdownChartToSlack();
+  sendRedZoneChartToSlack();
+  senduniquePAXPerWeek();
+}
+
+/**
+ * Fills two tabs for the 2026 Wrapped. Run by hand; safe to run again.
+ * - wrapped_posts:  every 2026 post in the region, plus our PAX posting downrange
+ * - wrapped_events: every 2026 event in the region so far, with its attendance
+ * Pre-work is left out. Doubled posts and events with no attendance are kept, so they show up;
+ * docs/wrapped-2026/build.py counts one post per man per day, using start_time.
+ * backblast_if_no_names is the backblast text for events with a headcount but no names.
+ */
+function wrappedData() {
+  const YEAR = 2026;
+  const start = "DATE '" + YEAR + "-01-01'";
+  const end = "LEAST(DATE '" + YEAR + "-12-31', CURRENT_DATE('America/New_York'))";
+
+  const posts = runBigQuery_(`
+    SELECT
+      CAST(a.start_date AS STRING) AS date,
+      CAST(a.event_instance_id AS STRING) AS event_id,
+      e.ao_name AS ao,
+      CAST(e.region_org_id AS STRING) AS region_id,
+      CAST(a.user_id AS STRING) AS user_id,
+      a.f3_name AS pax,
+      CAST(a.home_region_id AS STRING) AS home_region_id,
+      a.q_ind AS q,
+      e.start_time
+    FROM \`f3data.analytics.attendance_info\` a
+    JOIN \`f3data.analytics.event_info\` e ON a.event_instance_id = e.id
+    WHERE a.start_date BETWEEN ${start} AND ${end}
+      AND (CAST(e.region_org_id AS STRING) = '38363' OR CAST(a.home_region_id AS STRING) = '38363')
+      AND ${NOT_PREWORK}
+    ORDER BY 1, 3, 2, 6`);
+  writeToSheet_('wrapped_posts', posts.headers, posts.rows);
+
+  const events = runBigQuery_(`
+    WITH att AS (
+      SELECT
+        event_instance_id,
+        COUNT(*) AS attendance_rows,
+        COUNT(DISTINCT user_id) AS pax_found,
+        COUNTIF(q_ind = 1) AS q_rows
+      FROM \`f3data.analytics.attendance_info\`
+      WHERE start_date BETWEEN ${start} AND ${end}
+      GROUP BY event_instance_id
+    )
+    SELECT
+      CAST(e.start_date AS STRING) AS date,
+      CAST(e.id AS STRING) AS event_id,
+      e.ao_name AS ao,
+      e.start_time,
+      e.pax_count,
+      IFNULL(att.attendance_rows, 0) AS attendance_rows,
+      IFNULL(att.pax_found, 0) AS pax_found,
+      IFNULL(att.q_rows, 0) AS q_rows,
+      IF(att.event_instance_id IS NULL, e.backblast, NULL) AS backblast_if_no_names
+    FROM \`f3data.analytics.event_info\` e
+    LEFT JOIN att ON att.event_instance_id = e.id
+    WHERE e.start_date BETWEEN ${start} AND ${end}
+      AND CAST(e.region_org_id AS STRING) = '38363'
+      AND ${NOT_PREWORK}
+    ORDER BY 1, 3, 2`);
+  writeToSheet_('wrapped_events', events.headers, events.rows);
+
+  Logger.log('Wrapped: ' + posts.rows.length + ' posts, ' + events.rows.length + ' events');
+}
+
+function doAllMetrics() {
+  getPaxMetricsBQ();
+  getRZMetricsBQ();
+  getAOAvgAttendanceBQ();
+  getBDAttendanceBQ();
+  getUniquePaxCountBQ();
+  getQReportRollingBQJsonToGitHub();
+  exportNeverQDataToGitHub();
+}
+
+// ---------- One data pull at a time ----------
+
+/**
+ * Replacement for getpaxmetrics()
+ */
+function getPaxMetricsBQ() {
+const yr = chartYear_();
+
+const excludeClause = EXCLUDED_PAX.length
+  ? "AND a.f3_name NOT IN (" + EXCLUDED_PAX.map(n => "'" + n + "'").join(',') + ") "
+  : "";
+
+const sql =
+"WITH posts AS (SELECT " +
+"  a.start_date AS Date, " +
+"  e.ao_name AS AO, " +
+"  a.f3_name AS PAX, " +
+"  a.user_id " +
+"FROM `f3data.analytics.attendance_info` a " +
+"LEFT JOIN `f3data.analytics.event_info` e " +
+"  ON a.event_instance_id = e.id " +
+"WHERE a.start_date >= DATE '" + yr.start + "' " +
+"  AND a.start_date <= DATE '" + yr.end + "' " +
+"  AND ((e.ao_name IN (" + BD_AOS.map(n => "'" + n + "'").join(',') + ") " +
+"  AND CAST(region_org_id AS STRING) = '38363') " +
+"   or (a.home_region_id = 38363 and region_org_id <> 38363)) " +
+"  AND " + NOT_PREWORK + " "
++ excludeClause + firstOfDay_() + ") " +
+"SELECT Date, AO, PAX, COUNT(*) OVER (PARTITION BY user_id) AS BEATDOWNS FROM posts " +
+"QUALIFY COUNT(*) OVER (PARTITION BY user_id) >= " + yr.minBeatdowns + " " +
+"ORDER BY 4 DESC, 3 ASC";
+
+  Logger.log(sql);
+  const result = runBigQuery_(sql);
+  writeToSheet_('pax', result.headers, result.rows);
+}
+
+function getRZMetricsBQ() {
+const yr = chartYear_();
+const sql = 
+"SELECT a.f3_name AS PAX, COUNT(*) AS BEATDOWNS FROM `f3data.analytics.attendance_info` a LEFT JOIN `f3data.analytics.event_info` e " +
+"  ON a.event_instance_id = e.id " +
+"WHERE a.start_date >= DATE '" + yr.start + "' " +
+"  AND a.start_date <= DATE '" + yr.end + "' " +
+"  AND e.ao_name IN ('The Redzone') " +
+"  AND " + NOT_PREWORK + " " +
+"  AND CAST(e.region_org_id AS STRING) = '38363' " +
+" Group by a.f3_name " +
+" order by 2 desc,1 ";
+
+  Logger.log(sql);
+  const result = runBigQuery_(sql);
+  const sheet = writeToSheet_('redzone', result.headers, result.rows);
+
+}
+
+function getAOAvgAttendanceBQ() {
+const asOf = fmtDay_(chartMonthEnd_());
+
+const sql =
+  "SELECT " +
+  "  FORMAT_DATE('%y-%m', DATE_TRUNC(start_date, MONTH)) AS bd_month, " +
+  "  ao_name AS ao, " +
+  // the headcount, or the number of names when that is higher (some backblasts have a count of 0 or -1)
+  "  ROUND(AVG(GREATEST(IFNULL(pax_count, n.names), IFNULL(n.names, pax_count))), 1) AS avg_pax " +
+  "FROM `f3data.analytics.event_info` e " +
+  "LEFT JOIN (SELECT event_instance_id, COUNT(DISTINCT user_id) AS names " +
+  "  FROM `f3data.analytics.attendance_info` GROUP BY event_instance_id) n ON n.event_instance_id = e.id " +
+  "WHERE start_date >= DATE_SUB(DATE_TRUNC(DATE '" + asOf + "', MONTH), INTERVAL 2 MONTH) " +
+  "  AND start_date <= DATE '" + asOf + "' " +
+  "  AND CAST(region_org_id AS STRING) = '38363' " +
+  "  AND " + NOT_PREWORK + " " +
+  "  AND ao_name IS NOT NULL " +
+  "  AND ao_name NOT IN ('1st F','2nd F','Farm Bible Preruck','BTown Y Ruck','BlackOps','BTown Y Book Study','the_downrange') " +
+  "GROUP BY bd_month, ao_name " +
+  "ORDER BY bd_month, ao_name";
+
+  const result = runBigQuery_(sql);
+  writeToSheet_('ao_avg', result.headers, result.rows);
+}
+
+function getBDAttendanceBQ() {
+  const sql =
+    "SELECT " +
+    "  start_date AS date, " +
+    "  SUM(pax_count) AS pax_count " +
+    "FROM `f3data.analytics.event_info` e " +
+    "WHERE start_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 6 WEEK) " +
+    "  AND CAST(region_org_id AS STRING) = '38363' " +
+    "  AND " + NOT_PREWORK + " " +
+    "GROUP BY start_date " +
+    "ORDER BY start_date DESC";
+
+  const result = runBigQuery_(sql);
+  const sheet = writeToSheet_('bd_attendance', result.headers, result.rows);
+
+  // format date column as MM-dd
+  if (sheet.getLastRow() > 1) {
+    sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).setNumberFormat("M-dd");
+  }
+}
+
+function getUniquePaxCountBQ() {
+  // Monday-to-Sunday weeks, the last 10 full ones up to the as-of Sunday
+  const asOf = fmtDay_(chartsAsOf_());
+  const sql =
+    "SELECT " +
+    "  DATE_TRUNC(a.start_date, WEEK(MONDAY)) AS start_of_week, " +
+    "  COUNT(DISTINCT a.f3_name) AS distinct_pax " +
+    "FROM `f3data.analytics.attendance_info` a " +
+    "WHERE a.start_date <= DATE '" + asOf + "' " +
+    "  AND a.start_date > DATE_SUB(DATE '" + asOf + "', INTERVAL 10 WEEK) " +
+    "  AND CAST(a.home_region_id AS STRING) = '38363' " +
+    "GROUP BY start_of_week " +
+    "ORDER BY start_of_week";
+
+  const result = runBigQuery_(sql);
+
+  const sheet = SpreadsheetApp.getActive().getSheetByName('distinct_pax');
+  sheet.getRange("A:B").clearContent();
+
+  const output = [result.headers].concat(
+    result.rows.map(function (row) {
+      return [new Date(row[0] + 'T00:00:00'), row[1]];
+    })
+  );
+
+  if (output.length > 0) {
+    sheet.getRange(1, 1, output.length, 2).setValues(output);
+  }
+
+  // display dates as MM-dd
+  if (output.length > 1) {
+    sheet.getRange(2, 1, output.length - 1, 1).setNumberFormat("MM-dd");
+  }
+  sheet.autoResizeColumns(1, 2);
+}
+
+// ---------- One chart at a time ----------
+
+/**
+ * Sends Beatdowns total chart to #1st-f-fitness (or whatever channel you choose).
+ */
+function sendBeatdownChartToSlack() {
+  const chart = getChartByTitle_(beatdowntotal);
+  const blob = chart.getAs('image/png');
+  const channelId = getTargetChannel_(SLACK_CHANNEL_1ST_F_FITNESS);
+
+  uploadChartBlobToSlack_(blob, ytdTitle_(beatdowntotal + ' - Minimum ' + chartYear_().minBeatdowns), channelId);
+}
+
+/**
+ * Sends "Average pax per AO, per Month" chart to the goals channel.
+ */
+function sendAveragePAXPerAOChart() {
+  const chart = getChartByTitle_(averagePAXPerAO);
+  const blob = chart.getAs('image/png');
+  const channelId = getTargetChannel_(SLACK_CHANNEL_GOALS);
+  uploadChartBlobToSlack_(blob, averagePAXPerAO, channelId);
+
+}
+
+/**
+ * Sends Redzone chart to #the_redzone.
+ */
+function sendRedZoneChartToSlack() {
+  const chart = getChartByTitle_(redzonetotal);
+  const blob = chart.getAs('image/png');
+  const channelId = getTargetChannel_(SLACK_CHANNEL_THE_REDZONE);
+
+  uploadChartBlobToSlack_(blob, ytdTitle_(redzonetotal), channelId);
+}
+
+/**
+ * Sends "Unique PAX across the Region, per Week" chart to the goals channel.
+ */
+function senduniquePAXPerWeek() {
+  const chart = getChartByTitle_(uniquePAXPerWeek);
+  const blob = chart.getAs('image/png');
+  const channelId = getTargetChannel_(SLACK_CHANNEL_GOALS);
+
+  uploadChartBlobToSlack_(blob, uniquePAXPerWeek, channelId);
+}  
+
+// ---------- KoG ----------
+
+function kogNightly() {
+  const season = kogSiteRequest_('get', null).season;
+
+  const usersSql =
+    "SELECT CAST(a.user_id AS STRING) AS userId, " +
+    "  ARRAY_AGG(a.f3_name ORDER BY a.start_date DESC LIMIT 1)[OFFSET(0)] AS f3Name, " +
+    "  CAST(MAX(a.start_date) AS STRING) AS lastSeen " +
+    "FROM `f3data.analytics.attendance_info` a " +
+    "LEFT JOIN `f3data.analytics.event_info` e ON a.event_instance_id = e.id " +
+    "WHERE a.start_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 365 DAY) " +
+    "  AND a.user_id IS NOT NULL AND a.f3_name IS NOT NULL " +
+    "  AND (CAST(e.region_org_id AS STRING) = '38363' OR a.home_region_id = 38363) " +
+    "GROUP BY 1";
+  const users = kogRows_(runBigQuery_(usersSql));
+
+  let attendance = [];
+  if (season) {
+    const attendanceSql =
+      "SELECT CAST(a.user_id AS STRING) AS userId, a.f3_name AS f3Name, " +
+      "  CAST(a.start_date AS STRING) AS date, e.ao_name AS ao " +
+      "FROM `f3data.analytics.attendance_info` a " +
+      "LEFT JOIN `f3data.analytics.event_info` e ON a.event_instance_id = e.id " +
+      "WHERE a.start_date BETWEEN DATE '" + season.startDate + "' AND DATE '" + season.endDate + "' " +
+      "  AND a.user_id IS NOT NULL AND e.ao_name IS NOT NULL " +
+      "  AND " + NOT_PREWORK + " " +
+      "  AND ((CAST(e.region_org_id AS STRING) = '38363' " +
+      "        AND e.ao_name IN (" + KOG_AOS.map(n => "'" + n + "'").join(',') + ")) " +
+      "    OR (a.home_region_id = 38363 AND CAST(e.region_org_id AS STRING) <> '38363')) " +
+      firstOfDay_("IFNULL(e.ao_name = 'BlackOps', FALSE)"); // a BlackOps and a beatdown the same day both count
+    Logger.log(attendanceSql);
+    attendance = kogRows_(runBigQuery_(attendanceSql));
+  }
+
+  const result = kogSiteRequest_('post', { users: users, attendance: attendance });
+  Logger.log('KoG push: ' + result.users + ' users, ' + result.attendanceRows + ' attendance rows, ' + result.matched + ' newly matched');
+
+  // Post the standings from the first Monday to the day after the last Sunday.
+  if (!season || !result.standings) return;
+  const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const dayAfter = Utilities.formatDate(new Date(new Date(season.endDate + 'T12:00:00').getTime() + 864e5), 'UTC', 'yyyy-MM-dd');
+  if (today < season.startDate || today > dayAfter) return;
+  postMessageToSlack_(getTargetChannel_(SLACK_CHANNEL_KOG), kogSlackText_(result.standings, today));
+}
+
+// ---------- Open Q slots ----------
+
+/**
+ * DMs each site Q the open Q slots at the AO(s) they run.
+ *
+ * A site Q who covers more than one AO (none do right now)
+ * gets ONE DM listing every AO. If the site Q can't be resolved in Slack, that AO's
+ * slots fall back to being posted in the AO channel so they still get seen.
+ */
+function postOpenQSlotsToSiteQs() {
+  const enabled = AO_CONFIG.filter(function(c) { return c.enabled; });
+  if (!enabled.length) return;
+
+  // Use the largest weeksAhead across enabled AOs so one query covers all of them
+  const maxWeeks = Math.max(...enabled.map(function(c) {
+    return c.weeksAhead || DEFAULT_WEEKS_AHEAD;
+  }));
+
+  const aoNames = enabled.map(function(c) { return "'" + c.ao + "'"; }).join(',');
+
+  const sql = `
+    SELECT ao_name, start_date
+    FROM \`f3data.analytics.future_event_info\`
+    WHERE region_org_id = 38363
+      AND planned_q_user_id IS NULL
+      AND start_date >= CURRENT_DATE()
+      AND start_date <= DATE_ADD(CURRENT_DATE(), INTERVAL ${maxWeeks} WEEK)
+      AND ao_name IN (${aoNames})
+    ORDER BY ao_name, start_date`;
+
+  const { headers, rows } = runBigQuery_(sql);
+  const aoIdx   = headers.indexOf('ao_name');
+  const dateIdx = headers.indexOf('start_date');
+
+  // Group rows by AO
+  const slotsByAO = {};
+  rows.forEach(function(row) {
+    const ao = row[aoIdx];
+    if (!slotsByAO[ao]) slotsByAO[ao] = [];
+    slotsByAO[ao].push(row[dateIdx]); // 'YYYY-MM-DD'
+  });
+
+  const siteQMap = getAoToSiteQMap_();
+
+  // Bucket each AO's open slots under the site Q who owns it, so a site Q
+  // covering several AOs gets a single DM.
+  const bucketsBySiteQ = {};   // siteQ name -> [{ config, weeks, slots }]
+  const orphans        = [];   // AOs with no site Q mapped -> channel fallback
+
+  enabled.forEach(function(config) {
+    const weeks    = config.weeksAhead || DEFAULT_WEEKS_AHEAD;
+    const cutoff   = getCutoffDate_(weeks);
+    const allSlots = slotsByAO[config.ao] || [];
+
+    // Trim to this AO's specific window in case it's shorter than maxWeeks
+    const slots = allSlots.filter(function(d) { return d <= cutoff; });
+
+    if (!slots.length) {
+      Logger.log(config.ao + ': no open slots in next ' + weeks + ' week(s), skipping');
+      return;
+    }
+
+    const entry = { config: config, weeks: weeks, slots: slots };
+    const siteQ = siteQMap[aoSlug_(config.ao)];
+
+    if (!siteQ) {
+      Logger.log(config.ao + ': no site Q in AO_SITEQ, falling back to channel');
+      orphans.push(entry);
+      return;
+    }
+
+    if (!bucketsBySiteQ[siteQ]) bucketsBySiteQ[siteQ] = [];
+    bucketsBySiteQ[siteQ].push(entry);
+  });
+
+  Object.keys(bucketsBySiteQ).forEach(function(siteQ) {
+    const entries = bucketsBySiteQ[siteQ];
+
+    try {
+      sendSiteQDM_(siteQ, buildSiteQMessage_(entries));
+      Logger.log(siteQ + ': DMed ' + entries.length + ' AO(s), ' +
+        entries.reduce(function(n, e) { return n + e.slots.length; }, 0) + ' slot(s)');
+    } catch (err) {
+      Logger.log('site Q ' + siteQ + ' not reachable (' + err.message +
+        '), falling back to channel for ' + entries.length + ' AO(s)');
+      entries.forEach(function(entry) { postEntryToChannel_(entry); });
+    }
+  });
+
+  orphans.forEach(function(entry) { postEntryToChannel_(entry); });
+}
+
+/**
+ * Kept so the existing time-based trigger (bound to this name) keeps firing.
+ * The work now lives in postOpenQSlotsToSiteQs().
+ */
+function postOpenQSlotsToAOChannels() {
+  postOpenQSlotsToSiteQs();
+}
+
+// ---------- Site reports ----------
+
+/**
+ * Runs the rolling 60-day Q report and commits it as JSON to GitHub.
+ *
+ * Output file in repo:
+ *   data/q_report_rolling.json
+ */
+function getQReportRollingBQJsonToGitHub() {
+const sql = `
+  WITH base AS (
+    SELECT
+      a.user_id,
+      a.start_date AS attendance_date,
+      e.ao_name AS ao,
+      a.f3_name AS pax,
+      a.q_ind
+    FROM \`f3data.analytics.attendance_info\` a
+    LEFT JOIN \`f3data.analytics.event_info\` e
+      ON a.event_instance_id = e.id
+    WHERE e.region_org_id = 38363
+      AND ${NOT_PREWORK}
+      AND a.start_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 60 DAY)
+      AND e.ao_name IN (
+        'The Fountain',
+        'The Farm',
+        'The Plant',
+        'The Clocktower',
+        'The Yard',
+        'The Factory',
+        'The Floor',
+        'The Redzone',
+        'The Show',
+        'The Dock'
+      )
+      AND a.user_id IS NOT NULL
+  ),
+
+  pax_list AS (
+    SELECT
+      user_id,
+      ARRAY_AGG(pax IGNORE NULLS ORDER BY attendance_date DESC LIMIT 1)[OFFSET(0)] AS pax
+    FROM base
+    GROUP BY user_id
+  ),
+
+  last_q AS (
+    SELECT
+      user_id,
+      attendance_date AS last_q_date,
+      ao AS last_q_ao
+    FROM base
+    WHERE q_ind = 1
+    QUALIFY ROW_NUMBER() OVER (
+      PARTITION BY user_id
+      ORDER BY attendance_date DESC
+    ) = 1
+  ),
+
+  future_q AS (
+    SELECT
+      planned_q_user_id AS user_id,
+      ao_name AS planned_q_ao,
+      start_date AS planned_q_date
+    FROM \`f3data.analytics.future_event_info\`
+    WHERE region_org_id = 38363
+      AND planned_q_user_id IS NOT NULL
+      AND start_date >= CURRENT_DATE()
+      AND start_date <= DATE_ADD(CURRENT_DATE(), INTERVAL 30 DAY)
+      AND ao_name IN (
+        'The Fountain',
+        'The Farm',
+        'The Plant',
+        'The Clocktower',
+        'The Yard',
+        'The Factory',
+        'The Floor',
+        'The Redzone',
+        'The Show',
+        'The Dock'
+      )
+    QUALIFY ROW_NUMBER() OVER (
+      PARTITION BY planned_q_user_id
+      ORDER BY start_date ASC
+    ) = 1
+  )
+
+  SELECT
+    p.pax,
+    p.user_id,
+    l.last_q_date,
+    l.last_q_ao,
+    f.planned_q_date,
+    f.planned_q_ao,
+    CASE
+      WHEN f.user_id IS NOT NULL THEN 'Future Q Scheduled'
+      WHEN l.last_q_date IS NULL THEN 'Never Q'
+      ELSE 'Has Q'
+    END AS q_status,
+    CASE
+      WHEN f.user_id IS NOT NULL THEN -DATE_DIFF(f.planned_q_date, CURRENT_DATE(), DAY)
+      WHEN l.last_q_date IS NULL THEN COUNT(b.attendance_date)
+      ELSE COUNTIF(b.attendance_date > l.last_q_date)
+    END AS attended_since_last_q
+  FROM pax_list p
+  LEFT JOIN last_q l
+    ON l.user_id = p.user_id
+  LEFT JOIN future_q f
+    ON f.user_id = p.user_id
+  LEFT JOIN base b
+    ON b.user_id = p.user_id
+  GROUP BY
+    p.pax,
+    p.user_id,
+    l.last_q_date,
+    l.last_q_ao,
+    f.user_id,
+    f.planned_q_date,
+    f.planned_q_ao
+  ORDER BY
+    q_status DESC,
+    attended_since_last_q DESC,
+    p.pax
+`;
+
+  const result = runBigQuery_(sql);
+  const data = rowsToObjects_(result.headers, result.rows);
+
+  const payload = {
+    generated_at: new Date().toISOString(),
+    window_days: 60,
+    region_org_id: 38363,
+    count: data.length,
+    data: data
+  };
+
+  const branch = 'main'; // or your publish branch, such as 'gh-pages'
+  const message = 'Update rolling 60-day Q report';
+
+  commitFilesToGitHubSingleCommit_(branch, message, {
+    'data/q_report_rolling.json': payload
+  });
+}
+
+/**
+ * Generates Never Q data using user_id as the unique person key
+ * and commits it to:
+ *   data/never-q.json
+ */
+function exportNeverQDataToGitHub() {
+const sql = `
+  WITH region_attendance AS (
+    SELECT
+      a.user_id,
+      a.start_date AS attendance_date,
+      e.ao_name AS ao,
+      a.f3_name AS pax,
+      a.home_region_id,
+      a.q_ind
+    FROM \`f3data.analytics.attendance_info\` a
+    INNER JOIN \`f3data.analytics.event_info\` e
+      ON a.event_instance_id = e.id
+    WHERE e.region_org_id = 38363
+      AND ${NOT_PREWORK}
+      AND e.ao_name IN (
+        'The Fountain',
+        'The Farm',
+        'The Plant',
+        'The Clocktower',
+        'The Yard',
+        'The Factory',
+        'The Floor',
+        'The Redzone',
+        'The Show',
+        'The Dock'
+      )
+      AND a.user_id IS NOT NULL
+  ),
+
+  attendance_60 AS (
+    SELECT
+      user_id,
+      COUNT(*) AS bds_attended
+    FROM region_attendance
+    WHERE attendance_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 60 DAY)
+    GROUP BY user_id
+  ),
+
+  last_attendance AS (
+    SELECT
+      user_id,
+      pax,
+      home_region_id,
+      attendance_date AS last_attended_date,
+      ao AS last_attended_ao
+    FROM region_attendance
+    QUALIFY ROW_NUMBER() OVER (
+      PARTITION BY user_id
+      ORDER BY attendance_date DESC
+    ) = 1
+  ),
+
+  has_q AS (
+    SELECT DISTINCT
+      user_id
+    FROM region_attendance
+    WHERE q_ind = 1
+  ),
+
+  future_q AS (
+    SELECT DISTINCT
+      planned_q_user_id AS user_id
+    FROM \`f3data.analytics.future_event_info\`
+    WHERE region_org_id = 38363
+      AND planned_q_user_id IS NOT NULL
+      AND start_date >= CURRENT_DATE()
+  )
+
+  SELECT
+    l.pax,
+    a.user_id,
+    l.home_region_id,
+    a.bds_attended,
+    l.last_attended_date,
+    l.last_attended_ao,
+    'Never Q' AS q_status
+  FROM attendance_60 a
+  LEFT JOIN has_q q
+    ON q.user_id = a.user_id
+  LEFT JOIN future_q f
+    ON f.user_id = a.user_id
+  LEFT JOIN last_attendance l
+    ON l.user_id = a.user_id
+  WHERE q.user_id IS NULL
+    AND f.user_id IS NULL
+  ORDER BY
+    a.bds_attended DESC,
+    l.last_attended_date DESC,
+    l.pax
+`;
+
+  const result = runBigQuery_(sql);
+  const data = rowsToNeverQObjects_(result.headers, result.rows);
+
+  const payload = {
+    generated_at: new Date().toISOString(),
+    window_days: 60,
+    region_org_id: 38363,
+    report: 'never_q',
+    identity_key: 'user_id',
+    count: data.length,
+    data: data
+  };
+
+  commitFilesToGitHubSingleCommit_(
+    NEVER_Q_DATA_BRANCH,
+    'Update never-Q report',
+    {
+      'data/never-q.json': payload
+    }
+  );
+}
+
+// ---------- Lookups and tests ----------
+
+function buildUnionRegionQuery() {
+  const members = fetchAllSlackMembers_();
+
+  const names = new Set();
+  members.forEach(m => {
+    if (m.deleted || m.is_bot || m.id === 'USLACKBOT') return;
+    const p = m.profile || {};
+    const name = (p.display_name || p.real_name || '').trim();
+    if (name) names.add(name);
+  });
+
+  const sorted = [...names].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+  const inList = sorted
+    .map(n => `'${n.toLowerCase().replace(/'/g, "''")}'`)  // lowercase + escape apostrophes
+    .join(',\n  ');
+
+  const sql =
+`SELECT DISTINCT user_id, home_region_id, f3_name
+FROM \`f3data.analytics.attendance_info\`
+WHERE LOWER(TRIM(f3_name)) IN (
+  ${inList}
+)
+ORDER BY f3_name;`;
+
+  Logger.log('PAX count: ' + sorted.length);
+  Logger.log(sql);
+  return sql;
+}
+
+function testLookup() {
+  const id = getSlackUserId_("DUFRESNE");
+  Logger.log(id);  // e.g. "U07Q0LD16LE"
+}
+
+function testGitHubAuth() {
+  const token = (PropertiesService.getScriptProperties().getProperty('GITHUB_TOKEN') || '').trim();
+
+  Logger.log('Token exists: ' + !!token);
+  Logger.log('Token length: ' + token.length);
+
+  const res = UrlFetchApp.fetch('https://api.github.com/user', {
+    method: 'get',
+    headers: {
+      Authorization: 'Bearer ' + token,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28'
+    },
+    muteHttpExceptions: true
+  });
+
+  Logger.log('Code: ' + res.getResponseCode());
+  Logger.log(res.getContentText());
+}
+
+// ============================================================================
+// CONFIG
+// ============================================================================
 
 const slackBotToken = PropertiesService.getScriptProperties().getProperty('slackBotToken');
 
@@ -117,7 +857,7 @@ const AO_CONFIG = [
   { ao: 'The Forge',      channelId: SLACK_CHANNEL_THE_FORGE,      enabled: true, weeksAhead: 2 },
 ];
 
-function getAoToSiteQMap() {
+function getAoToSiteQMap_() {
   const map = {};
   AO_SITEQ.forEach(({ ao, siteQ }) => {
     map[ao] = siteQ;
@@ -136,11 +876,11 @@ function getAoToSiteQMap() {
  * - If not cached, fetches from Slack
  * - Saves into cache
  ****************************************************/
-function getSlackUserId(username) {
-  const normalized = normalizeName(username);
+function getSlackUserId_(username) {
+  const normalized = normalizeName_(username);
 
   // 1. Check persistent cache
-  const cachedId = getCachedUserId(normalized);
+  const cachedId = getCachedUserId_(normalized);
   if (cachedId) {
     Logger.log("cached"); 
     return cachedId;
@@ -148,10 +888,10 @@ function getSlackUserId(username) {
   Logger.log("not cached"); 
 
   // 2. Not cached → lookup from Slack API
-  const userId = lookupSlackUserIdFromApi(username);
+  const userId = lookupSlackUserIdFromApi_(username);
 
   // 3. Save to cache
-  saveUserIdToCache(normalized, userId);
+  saveUserIdToCache_(normalized, userId);
 
   return userId;
 }
@@ -160,7 +900,7 @@ function getSlackUserId(username) {
 /****************************************************
  * Normalizes username: lowercase + remove spaces.
  ****************************************************/
-function normalizeName(name) {
+function normalizeName_(name) {
   return name.toLowerCase().replace(/\s+/g, "");
 }
 
@@ -168,7 +908,7 @@ function normalizeName(name) {
 /****************************************************
  * Gets a cached Slack userId from Script Properties.
  ****************************************************/
-function getCachedUserId(normalizedName) {
+function getCachedUserId_(normalizedName) {
   const props = PropertiesService.getScriptProperties();
   return props.getProperty("slackUserId_" + normalizedName);
 }
@@ -177,14 +917,14 @@ function getCachedUserId(normalizedName) {
 /****************************************************
  * Saves a Slack userId into persistent Script Properties.
  ****************************************************/
-function saveUserIdToCache(normalizedName, userId) {
+function saveUserIdToCache_(normalizedName, userId) {
   const props = PropertiesService.getScriptProperties();
   props.setProperty("slackUserId_" + normalizedName, userId);
 }
 
 
 function sendSlackDMByUsername_(username, text) {
-  const userId = getSlackUserId(username);
+  const userId = getSlackUserId_(username);
 
   const openRes = UrlFetchApp.fetch(
     'https://slack.com/api/conversations.open',
@@ -232,7 +972,7 @@ function sendSlackDMByUsername_(username, text) {
  * Calls Slack API: users.list
  * Searches by normalized display name, real name, username
  ****************************************************/
-function lookupSlackUserIdFromApi(name) {
+function lookupSlackUserIdFromApi_(name) {
   const slackToken = slackBotToken; // you must define slackBotToken
 
   const res = UrlFetchApp.fetch("https://slack.com/api/users.list", {
@@ -249,14 +989,14 @@ function lookupSlackUserIdFromApi(name) {
     throw new Error("Slack API error: " + data.error);
   }
 
-  const target = normalizeName(name);
+  const target = normalizeName_(name);
 
   for (const member of data.members) {
     if (!member.profile) continue;
 
-    const displayNorm = normalizeName(member.profile.display_name || "");
-    const realNorm    = normalizeName(member.profile.real_name || "");
-    const userNorm    = normalizeName(member.name || "");
+    const displayNorm = normalizeName_(member.profile.display_name || "");
+    const realNorm    = normalizeName_(member.profile.real_name || "");
+    const userNorm    = normalizeName_(member.name || "");
 
     // Match any normalized variant
     if (target === displayNorm || target === realNorm || target === userNorm) {
@@ -267,10 +1007,6 @@ function lookupSlackUserIdFromApi(name) {
   throw new Error("Slack user not found: " + name);
 }
 
-function testLookup() {
-  const id = getSlackUserId("DUFRESNE");
-  Logger.log(id);  // e.g. "U07Q0LD16LE"
-}
 // ============================================================================
 // GITHUB - COMMIT GENERATED JSON
 // ============================================================================
@@ -295,7 +1031,7 @@ function ghRequest_(url, method, payload) {
   return JSON.parse(UrlFetchApp.fetch(url, params).getContentText());
 }
 
-function sheetToJSON(sheetName) {
+function sheetToJSON_(sheetName) {
   const ss = SpreadsheetApp.getActive();
   const sheet = ss.getSheetByName(sheetName);
 
@@ -317,7 +1053,7 @@ function sheetToJSON(sheetName) {
   });
 }
 
-function commitFilesToGitHubSingleCommit(branch, message, files) {
+function commitFilesToGitHubSingleCommit_(branch, message, files) {
   const repo = GITHUB_REPO;
   const base = `https://api.github.com/repos/${repo}`;
 
@@ -365,58 +1101,9 @@ function commitFilesToGitHubSingleCommit(branch, message, files) {
   Logger.log('The data was committed in ONE commit.');
 }
 
-function testGitHubAuth() {
-  const token = (PropertiesService.getScriptProperties().getProperty('GITHUB_TOKEN') || '').trim();
-
-  Logger.log('Token exists: ' + !!token);
-  Logger.log('Token length: ' + token.length);
-
-  const res = UrlFetchApp.fetch('https://api.github.com/user', {
-    method: 'get',
-    headers: {
-      Authorization: 'Bearer ' + token,
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28'
-    },
-    muteHttpExceptions: true
-  });
-
-  Logger.log('Code: ' + res.getResponseCode());
-  Logger.log(res.getContentText());
-}
-
 // ============================================================================
 // SLACK - MEMBER / REGION QUERIES
 // ============================================================================
-
-function buildUnionRegionQuery() {
-  const members = fetchAllSlackMembers_();
-
-  const names = new Set();
-  members.forEach(m => {
-    if (m.deleted || m.is_bot || m.id === 'USLACKBOT') return;
-    const p = m.profile || {};
-    const name = (p.display_name || p.real_name || '').trim();
-    if (name) names.add(name);
-  });
-
-  const sorted = [...names].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
-  const inList = sorted
-    .map(n => `'${n.toLowerCase().replace(/'/g, "''")}'`)  // lowercase + escape apostrophes
-    .join(',\n  ');
-
-  const sql =
-`SELECT DISTINCT user_id, home_region_id, f3_name
-FROM \`f3data.analytics.attendance_info\`
-WHERE LOWER(TRIM(f3_name)) IN (
-  ${inList}
-)
-ORDER BY f3_name;`;
-
-  Logger.log('PAX count: ' + sorted.length);
-  Logger.log(sql);
-  return sql;
-}
 
 // Paginates users.list so you get the whole workspace, not just the first page.
 function fetchAllSlackMembers_() {
@@ -446,15 +1133,6 @@ const milestotal    = '2026 Miles';
 // ============================================================================
 // CHARTS - SHEET CHARTS TO SLACK
 // ============================================================================
-
-function sendAllTheCharts() {
-  doAllMetrics();
-  SpreadsheetApp.flush(); // let the charts pick up the new data before they are drawn
-  sendAveragePAXPerAOChart();
-  sendBeatdownChartToSlack();
-  sendRedZoneChartToSlack();
-  senduniquePAXPerWeek();
-}
 
 
 function getTargetChannel_(normalChannelId) {
@@ -624,51 +1302,7 @@ function uploadChartBlobToSlack_(blob, title, channelId) {
   }
 }
 
-// ----------------- Public functions (same names as before) -----------------
 
-/**
- * Sends "Unique PAX across the Region, per Week" chart to the goals channel.
- */
-function senduniquePAXPerWeek() {
-  const chart = getChartByTitle_(uniquePAXPerWeek);
-  const blob = chart.getAs('image/png');
-  const channelId = getTargetChannel_(SLACK_CHANNEL_GOALS);
-
-  uploadChartBlobToSlack_(blob, uniquePAXPerWeek, channelId);
-}  
-
-/**
- * Sends "Average pax per AO, per Month" chart to the goals channel.
- */
-function sendAveragePAXPerAOChart() {
-  const chart = getChartByTitle_(averagePAXPerAO);
-  const blob = chart.getAs('image/png');
-  const channelId = getTargetChannel_(SLACK_CHANNEL_GOALS);
-  uploadChartBlobToSlack_(blob, averagePAXPerAO, channelId);
-
-}
-
-/**
- * Sends Beatdowns total chart to #1st-f-fitness (or whatever channel you choose).
- */
-function sendBeatdownChartToSlack() {
-  const chart = getChartByTitle_(beatdowntotal);
-  const blob = chart.getAs('image/png');
-  const channelId = getTargetChannel_(SLACK_CHANNEL_1ST_F_FITNESS);
-
-  uploadChartBlobToSlack_(blob, ytdTitle_(beatdowntotal + ' - Minimum ' + chartYear_().minBeatdowns), channelId);
-}
-
-/**
- * Sends Redzone chart to #the_redzone.
- */
-function sendRedZoneChartToSlack() {
-  const chart = getChartByTitle_(redzonetotal);
-  const blob = chart.getAs('image/png');
-  const channelId = getTargetChannel_(SLACK_CHANNEL_THE_REDZONE);
-
-  uploadChartBlobToSlack_(blob, ytdTitle_(redzonetotal), channelId);
-}
 // ============================================================================
 // KOG - nightly push to the site (see docs/kog-design.md)
 // ============================================================================
@@ -682,48 +1316,25 @@ const BD_AOS = ['The Fountain', 'The Farm', 'The Plant', 'The Clocktower', 'The 
   'The Floor', 'The Redzone', 'The Show', 'The Dock', 'the_downrange'];
 // AOs that count for KoG: the same beatdowns as the YTD Beatdowns chart, plus BlackOps.
 const KOG_AOS = BD_AOS.concat(['BlackOps']);
-
-function kogNightly() {
-  const season = kogSiteRequest_('get', null).season;
-
-  const usersSql =
-    "SELECT CAST(a.user_id AS STRING) AS userId, " +
-    "  ARRAY_AGG(a.f3_name ORDER BY a.start_date DESC LIMIT 1)[OFFSET(0)] AS f3Name, " +
-    "  CAST(MAX(a.start_date) AS STRING) AS lastSeen " +
-    "FROM `f3data.analytics.attendance_info` a " +
-    "LEFT JOIN `f3data.analytics.event_info` e ON a.event_instance_id = e.id " +
-    "WHERE a.start_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 365 DAY) " +
-    "  AND a.user_id IS NOT NULL AND a.f3_name IS NOT NULL " +
-    "  AND (CAST(e.region_org_id AS STRING) = '38363' OR a.home_region_id = 38363) " +
-    "GROUP BY 1";
-  const users = kogRows_(runBigQuery(usersSql));
-
-  let attendance = [];
-  if (season) {
-    const attendanceSql =
-      "SELECT DISTINCT CAST(a.user_id AS STRING) AS userId, a.f3_name AS f3Name, " +
-      "  CAST(a.start_date AS STRING) AS date, e.ao_name AS ao " +
-      "FROM `f3data.analytics.attendance_info` a " +
-      "LEFT JOIN `f3data.analytics.event_info` e ON a.event_instance_id = e.id " +
-      "WHERE a.start_date BETWEEN DATE '" + season.startDate + "' AND DATE '" + season.endDate + "' " +
-      "  AND a.user_id IS NOT NULL AND e.ao_name IS NOT NULL " +
-      "  AND ((CAST(e.region_org_id AS STRING) = '38363' " +
-      "        AND e.ao_name IN (" + KOG_AOS.map(n => "'" + n + "'").join(',') + ")) " +
-      "    OR (a.home_region_id = 38363 AND CAST(e.region_org_id AS STRING) <> '38363'))";
-    Logger.log(attendanceSql);
-    attendance = kogRows_(runBigQuery(attendanceSql));
-  }
-
-  const result = kogSiteRequest_('post', { users: users, attendance: attendance });
-  Logger.log('KoG push: ' + result.users + ' users, ' + result.attendanceRows + ' attendance rows, ' + result.matched + ' newly matched');
-
-  // Post the standings from the first Monday to the day after the last Sunday.
-  if (!season || !result.standings) return;
-  const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
-  const dayAfter = Utilities.formatDate(new Date(new Date(season.endDate + 'T12:00:00').getTime() + 864e5), 'UTC', 'yyyy-MM-dd');
-  if (today < season.startDate || today > dayAfter) return;
-  postMessageToSlack_(getTargetChannel_(SLACK_CHANNEL_KOG), kogSlackText_(result.standings, today));
-}
+// Pre-work never counts as a beatdown. It is an extra event (no series) tagged Pre-Workout in F3 Nation,
+// or anything with pre-work / pre-ruck / pre-run in its name or AO. A regular weekly beatdown that a Q
+// tagged Pre-Workout still counts. Every query that uses this must join or alias event_info as e.
+// Neither does a beatdown on a day its AO doesn't meet, like a Sunday run (Dec 2026). If an AO changes its days,
+// change them here, or its beatdowns stop counting. Downrange and BlackOps can be any day.
+const AO_DAYS = {
+  'The Farm': ['Mon', 'Wed'], 'The Dock': ['Mon', 'Wed'], 'The Fountain': ['Mon', 'Wed'],
+  'The Clocktower': ['Tue', 'Thu'], 'The Factory': ['Tue', 'Thu'], 'The Redzone': ['Tue', 'Thu'], 'The Show': ['Tue', 'Thu'],
+  'The Yard': ['Fri'], 'The Floor': ['Fri'], 'The Plant': ['Sat']
+};
+const NOT_PREWORK = "NOT ((IFNULL(e.pre_workout_ind, 0) = 1 AND e.series_id IS NULL) OR " +
+  "REGEXP_CONTAINS(LOWER(CONCAT(IFNULL(e.name, ''), ' ', IFNULL(e.ao_name, ''))), r'pre[- ]?(work|ruck|run)')) " +
+  "AND NOT IFNULL(CAST(e.region_org_id AS STRING) = '38363' AND (" +
+  Object.keys(AO_DAYS).map(n => "(e.ao_name = '" + n + "' AND FORMAT_DATE('%a', e.start_date) NOT IN ('" + AO_DAYS[n].join("','") + "'))").join(' OR ') +
+  "), FALSE)";
+// One beatdown per man per day: on two backblasts the same day, the earliest start time counts
+// (leadership, Dec 2026). A CASE that keeps some events apart can go in the split argument.
+const firstOfDay_ = (split) => "QUALIFY ROW_NUMBER() OVER (PARTITION BY IFNULL(CAST(a.user_id AS STRING), a.f3_name), a.start_date" +
+  (split ? ", " + split : "") + " ORDER BY IFNULL(CAST(e.start_time AS STRING), '9999'), a.event_instance_id) = 1 ";
 
 function kogSlackText_(standings, today) {
   let text = '🏆 *Kings of the Gloom – Nightly Update (' + today + ')*\n\n';
@@ -802,20 +1413,10 @@ function ytdTitle_(title) {
   return title + ' (' + yr.year + ', as of ' + yr.asOfLabel + ')';
 }
 
-function doAllMetrics() {
-  getPaxMetricsBQ();
-  getRZMetricsBQ();
-  getAOAvgAttendanceBQ();
-  getBDAttendanceBQ();
-  getUniquePaxCountBQ();
-  getQReportRollingBQJsonToGitHub();
-  exportNeverQDataToGitHub();
-}
-
 /**
- * Convert runBigQuery() headers + rows into JSON objects.
+ * Convert runBigQuery_() headers + rows into JSON objects.
  */
-function rowsToObjects(headers, rows) {
+function rowsToObjects_(headers, rows) {
   return rows.map(function(row) {
     const obj = {};
 
@@ -833,7 +1434,7 @@ function rowsToObjects(headers, rows) {
   });
 }
 
-function toDateKey(value) {
+function toDateKey_(value) {
   if (Object.prototype.toString.call(value) === '[object Date]') {
     return Utilities.formatDate(value, Session.getScriptTimeZone(), 'yyyy-MM-dd');
   }
@@ -842,7 +1443,7 @@ function toDateKey(value) {
 /**
  * Run a BigQuery query and return headers + rows
  */
-function runBigQuery(query) {
+function runBigQuery_(query) {
   const request = {
     query: query,
     useLegacySql: false
@@ -884,7 +1485,7 @@ function runBigQuery(query) {
 /**
  * Write results to a sheet
  */
-function writeToSheet(sheetName, headers, rows) {
+function writeToSheet_(sheetName, headers, rows) {
   const ss = SpreadsheetApp.getActive();
   const sheet = ss.getSheetByName(sheetName) || ss.insertSheet(sheetName);
 
@@ -900,57 +1501,6 @@ function writeToSheet(sheetName, headers, rows) {
   return sheet;
 }
 
-/**
- * Replacement for getpaxmetrics()
- */
-function getPaxMetricsBQ() {
-const yr = chartYear_();
-
-const excludeClause = EXCLUDED_PAX.length
-  ? "AND a.f3_name NOT IN (" + EXCLUDED_PAX.map(n => "'" + n + "'").join(',') + ") "
-  : "";
-
-const sql =
-"SELECT " +
-"  a.start_date AS Date, " +
-"  e.ao_name AS AO, " +
-"  a.f3_name AS PAX, " +
-"  COUNT(*) OVER (PARTITION BY a.user_id) AS BEATDOWNS " +
-"FROM `f3data.analytics.attendance_info` a " +
-"LEFT JOIN `f3data.analytics.event_info` e " +
-"  ON a.event_instance_id = e.id " +
-"WHERE a.start_date >= DATE '" + yr.start + "' " +
-"  AND a.start_date <= DATE '" + yr.end + "' " +
-"  AND ((e.ao_name IN (" + BD_AOS.map(n => "'" + n + "'").join(',') + ") " +
-"  AND CAST(region_org_id AS STRING) = '38363') " +
-"   or (a.home_region_id = 38363 and region_org_id <> 38363)) "
-+ excludeClause +
-"QUALIFY COUNT(*) OVER (PARTITION BY a.user_id) >= " + yr.minBeatdowns + " " +
-"ORDER BY 4 DESC, 3 ASC";
-
-  Logger.log(sql);
-  const result = runBigQuery(sql);
-  writeToSheet('pax', result.headers, result.rows);
-}
-
-function getRZMetricsBQ() {
-const yr = chartYear_();
-const sql = 
-"SELECT a.f3_name AS PAX, COUNT(*) AS BEATDOWNS FROM `f3data.analytics.attendance_info` a LEFT JOIN `f3data.analytics.event_info` e " +
-"  ON a.event_instance_id = e.id " +
-"WHERE a.start_date >= DATE '" + yr.start + "' " +
-"  AND a.start_date <= DATE '" + yr.end + "' " +
-"  AND e.ao_name IN ('The Redzone') " +
-"  AND CAST(e.region_org_id AS STRING) = '38363' " +
-" Group by a.f3_name " +
-" order by 2 desc,1 ";
-
-  Logger.log(sql);
-  const result = runBigQuery(sql);
-  const sheet = writeToSheet('redzone', result.headers, result.rows);
-
-}
-
 // Last day the monthly chart covers: the as-of Sunday, unless the Mon-Sun week ending
 // that Sunday began in the previous month; then the last day of that month.
 function chartMonthEnd_() {
@@ -963,356 +1513,20 @@ function chartMonthEnd_() {
   return asOf;
 }
 
-function getAOAvgAttendanceBQ() {
-const asOf = fmtDay_(chartMonthEnd_());
-
-const sql =
-  "SELECT " +
-  "  FORMAT_DATE('%y-%m', DATE_TRUNC(start_date, MONTH)) AS bd_month, " +
-  "  ao_name AS ao, " +
-  "  ROUND(AVG(pax_count), 1) AS avg_pax " +
-  "FROM `f3data.analytics.event_info` " +
-  "WHERE start_date >= DATE_SUB(DATE_TRUNC(DATE '" + asOf + "', MONTH), INTERVAL 2 MONTH) " +
-  "  AND start_date <= DATE '" + asOf + "' " +
-  "  AND CAST(region_org_id AS STRING) = '38363' " +
-  "  AND ao_name IS NOT NULL " +
-  "  AND ao_name NOT IN ('2nd F','Farm Bible Preruck','BTown Y Ruck','BlackOps','BTown Y Book Study','the_downrange') " +
-  "GROUP BY bd_month, ao_name " +
-  "ORDER BY bd_month, ao_name";
-
-  const result = runBigQuery(sql);
-  writeToSheet('ao_avg', result.headers, result.rows);
-}
-
-function getBDAttendanceBQ() {
-  const sql =
-    "SELECT " +
-    "  start_date AS date, " +
-    "  SUM(pax_count) AS pax_count " +
-    "FROM `f3data.analytics.event_info` " +
-    "WHERE start_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 6 WEEK) " +
-    "  AND CAST(region_org_id AS STRING) = '38363' " +
-    "GROUP BY start_date " +
-    "ORDER BY start_date DESC";
-
-  const result = runBigQuery(sql);
-  const sheet = writeToSheet('bd_attendance', result.headers, result.rows);
-
-  // format date column as MM-dd
-  if (sheet.getLastRow() > 1) {
-    sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).setNumberFormat("M-dd");
-  }
-}
-
-function normalizeSheetDate(value) {
+function normalizeSheetDate_(value) {
   if (Object.prototype.toString.call(value) === '[object Date]') {
     return Utilities.formatDate(value, Session.getScriptTimeZone(), 'yyyy-MM-dd');
   }
   return String(value).substring(0, 10);
 }
 
-function getUniquePaxCountBQ() {
-  // Monday-to-Sunday weeks, the last 10 full ones up to the as-of Sunday
-  const asOf = fmtDay_(chartsAsOf_());
-  const sql =
-    "SELECT " +
-    "  DATE_TRUNC(a.start_date, WEEK(MONDAY)) AS start_of_week, " +
-    "  COUNT(DISTINCT a.f3_name) AS distinct_pax " +
-    "FROM `f3data.analytics.attendance_info` a " +
-    "WHERE a.start_date <= DATE '" + asOf + "' " +
-    "  AND a.start_date > DATE_SUB(DATE '" + asOf + "', INTERVAL 10 WEEK) " +
-    "  AND CAST(a.home_region_id AS STRING) = '38363' " +
-    "GROUP BY start_of_week " +
-    "ORDER BY start_of_week";
-
-  const result = runBigQuery(sql);
-
-  const sheet = SpreadsheetApp.getActive().getSheetByName('distinct_pax');
-  sheet.getRange("A:B").clearContent();
-
-  const output = [result.headers].concat(
-    result.rows.map(function (row) {
-      return [new Date(row[0] + 'T00:00:00'), row[1]];
-    })
-  );
-
-  if (output.length > 0) {
-    sheet.getRange(1, 1, output.length, 2).setValues(output);
-  }
-
-  // display dates as MM-dd
-  if (output.length > 1) {
-    sheet.getRange(2, 1, output.length - 1, 1).setNumberFormat("MM-dd");
-  }
-  sheet.autoResizeColumns(1, 2);
-}
-
-/**
- * Runs the rolling 60-day Q report and commits it as JSON to GitHub.
- *
- * Output file in repo:
- *   data/q_report_rolling.json
- */
-function getQReportRollingBQJsonToGitHub() {
-const sql = `
-  WITH base AS (
-    SELECT
-      a.user_id,
-      a.start_date AS attendance_date,
-      e.ao_name AS ao,
-      a.f3_name AS pax,
-      a.q_ind
-    FROM \`f3data.analytics.attendance_info\` a
-    LEFT JOIN \`f3data.analytics.event_info\` e
-      ON a.event_instance_id = e.id
-    WHERE e.region_org_id = 38363
-      AND a.start_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 60 DAY)
-      AND e.ao_name IN (
-        'The Fountain',
-        'The Farm',
-        'The Plant',
-        'The Clocktower',
-        'The Yard',
-        'The Factory',
-        'The Floor',
-        'The Redzone',
-        'The Show',
-        'The Dock'
-      )
-      AND a.user_id IS NOT NULL
-  ),
-
-  pax_list AS (
-    SELECT
-      user_id,
-      ARRAY_AGG(pax IGNORE NULLS ORDER BY attendance_date DESC LIMIT 1)[OFFSET(0)] AS pax
-    FROM base
-    GROUP BY user_id
-  ),
-
-  last_q AS (
-    SELECT
-      user_id,
-      attendance_date AS last_q_date,
-      ao AS last_q_ao
-    FROM base
-    WHERE q_ind = 1
-    QUALIFY ROW_NUMBER() OVER (
-      PARTITION BY user_id
-      ORDER BY attendance_date DESC
-    ) = 1
-  ),
-
-  future_q AS (
-    SELECT
-      planned_q_user_id AS user_id,
-      ao_name AS planned_q_ao,
-      start_date AS planned_q_date
-    FROM \`f3data.analytics.future_event_info\`
-    WHERE region_org_id = 38363
-      AND planned_q_user_id IS NOT NULL
-      AND start_date >= CURRENT_DATE()
-      AND start_date <= DATE_ADD(CURRENT_DATE(), INTERVAL 30 DAY)
-      AND ao_name IN (
-        'The Fountain',
-        'The Farm',
-        'The Plant',
-        'The Clocktower',
-        'The Yard',
-        'The Factory',
-        'The Floor',
-        'The Redzone',
-        'The Show',
-        'The Dock'
-      )
-    QUALIFY ROW_NUMBER() OVER (
-      PARTITION BY planned_q_user_id
-      ORDER BY start_date ASC
-    ) = 1
-  )
-
-  SELECT
-    p.pax,
-    p.user_id,
-    l.last_q_date,
-    l.last_q_ao,
-    f.planned_q_date,
-    f.planned_q_ao,
-    CASE
-      WHEN f.user_id IS NOT NULL THEN 'Future Q Scheduled'
-      WHEN l.last_q_date IS NULL THEN 'Never Q'
-      ELSE 'Has Q'
-    END AS q_status,
-    CASE
-      WHEN f.user_id IS NOT NULL THEN -DATE_DIFF(f.planned_q_date, CURRENT_DATE(), DAY)
-      WHEN l.last_q_date IS NULL THEN COUNT(b.attendance_date)
-      ELSE COUNTIF(b.attendance_date > l.last_q_date)
-    END AS attended_since_last_q
-  FROM pax_list p
-  LEFT JOIN last_q l
-    ON l.user_id = p.user_id
-  LEFT JOIN future_q f
-    ON f.user_id = p.user_id
-  LEFT JOIN base b
-    ON b.user_id = p.user_id
-  GROUP BY
-    p.pax,
-    p.user_id,
-    l.last_q_date,
-    l.last_q_ao,
-    f.user_id,
-    f.planned_q_date,
-    f.planned_q_ao
-  ORDER BY
-    q_status DESC,
-    attended_since_last_q DESC,
-    p.pax
-`;
-
-  const result = runBigQuery(sql);
-  const data = rowsToObjects(result.headers, result.rows);
-
-  const payload = {
-    generated_at: new Date().toISOString(),
-    window_days: 60,
-    region_org_id: 38363,
-    count: data.length,
-    data: data
-  };
-
-  const branch = 'main'; // or your publish branch, such as 'gh-pages'
-  const message = 'Update rolling 60-day Q report';
-
-  commitFilesToGitHubSingleCommit(branch, message, {
-    'data/q_report_rolling.json': payload
-  });
-}
-
 const NEVER_Q_DATA_BRANCH = 'main';
-
-/**
- * Generates Never Q data using user_id as the unique person key
- * and commits it to:
- *   data/never-q.json
- */
-function exportNeverQDataToGitHub() {
-const sql = `
-  WITH region_attendance AS (
-    SELECT
-      a.user_id,
-      a.start_date AS attendance_date,
-      e.ao_name AS ao,
-      a.f3_name AS pax,
-      a.home_region_id,
-      a.q_ind
-    FROM \`f3data.analytics.attendance_info\` a
-    INNER JOIN \`f3data.analytics.event_info\` e
-      ON a.event_instance_id = e.id
-    WHERE e.region_org_id = 38363
-      AND e.ao_name IN (
-        'The Fountain',
-        'The Farm',
-        'The Plant',
-        'The Clocktower',
-        'The Yard',
-        'The Factory',
-        'The Floor',
-        'The Redzone',
-        'The Show',
-        'The Dock'
-      )
-      AND a.user_id IS NOT NULL
-  ),
-
-  attendance_60 AS (
-    SELECT
-      user_id,
-      COUNT(*) AS bds_attended
-    FROM region_attendance
-    WHERE attendance_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 60 DAY)
-    GROUP BY user_id
-  ),
-
-  last_attendance AS (
-    SELECT
-      user_id,
-      pax,
-      home_region_id,
-      attendance_date AS last_attended_date,
-      ao AS last_attended_ao
-    FROM region_attendance
-    QUALIFY ROW_NUMBER() OVER (
-      PARTITION BY user_id
-      ORDER BY attendance_date DESC
-    ) = 1
-  ),
-
-  has_q AS (
-    SELECT DISTINCT
-      user_id
-    FROM region_attendance
-    WHERE q_ind = 1
-  ),
-
-  future_q AS (
-    SELECT DISTINCT
-      planned_q_user_id AS user_id
-    FROM \`f3data.analytics.future_event_info\`
-    WHERE region_org_id = 38363
-      AND planned_q_user_id IS NOT NULL
-      AND start_date >= CURRENT_DATE()
-  )
-
-  SELECT
-    l.pax,
-    a.user_id,
-    l.home_region_id,
-    a.bds_attended,
-    l.last_attended_date,
-    l.last_attended_ao,
-    'Never Q' AS q_status
-  FROM attendance_60 a
-  LEFT JOIN has_q q
-    ON q.user_id = a.user_id
-  LEFT JOIN future_q f
-    ON f.user_id = a.user_id
-  LEFT JOIN last_attendance l
-    ON l.user_id = a.user_id
-  WHERE q.user_id IS NULL
-    AND f.user_id IS NULL
-  ORDER BY
-    a.bds_attended DESC,
-    l.last_attended_date DESC,
-    l.pax
-`;
-
-  const result = runBigQuery(sql);
-  const data = rowsToNeverQObjects(result.headers, result.rows);
-
-  const payload = {
-    generated_at: new Date().toISOString(),
-    window_days: 60,
-    region_org_id: 38363,
-    report: 'never_q',
-    identity_key: 'user_id',
-    count: data.length,
-    data: data
-  };
-
-  commitFilesToGitHubSingleCommit(
-    NEVER_Q_DATA_BRANCH,
-    'Update never-Q report',
-    {
-      'data/never-q.json': payload
-    }
-  );
-}
 
 
 /**
  * Converts BigQuery headers + rows into clean JSON objects.
  */
-function rowsToNeverQObjects(headers, rows) {
+function rowsToNeverQObjects_(headers, rows) {
   return rows.map(function(row) {
     const obj = {};
 
@@ -1336,104 +1550,6 @@ function rowsToNeverQObjects(headers, rows) {
 // ============================================================================
 // OPEN Q SLOTS - DM THE SITE QS
 // ============================================================================
-
-/**
- * Kept so the existing time-based trigger (bound to this name) keeps firing.
- * The work now lives in postOpenQSlotsToSiteQs().
- */
-function postOpenQSlotsToAOChannels() {
-  postOpenQSlotsToSiteQs();
-}
-
-/**
- * DMs each site Q the open Q slots at the AO(s) they run.
- *
- * A site Q who covers more than one AO (none do right now)
- * gets ONE DM listing every AO. If the site Q can't be resolved in Slack, that AO's
- * slots fall back to being posted in the AO channel so they still get seen.
- */
-function postOpenQSlotsToSiteQs() {
-  const enabled = AO_CONFIG.filter(function(c) { return c.enabled; });
-  if (!enabled.length) return;
-
-  // Use the largest weeksAhead across enabled AOs so one query covers all of them
-  const maxWeeks = Math.max(...enabled.map(function(c) {
-    return c.weeksAhead || DEFAULT_WEEKS_AHEAD;
-  }));
-
-  const aoNames = enabled.map(function(c) { return "'" + c.ao + "'"; }).join(',');
-
-  const sql = `
-    SELECT ao_name, start_date
-    FROM \`f3data.analytics.future_event_info\`
-    WHERE region_org_id = 38363
-      AND planned_q_user_id IS NULL
-      AND start_date >= CURRENT_DATE()
-      AND start_date <= DATE_ADD(CURRENT_DATE(), INTERVAL ${maxWeeks} WEEK)
-      AND ao_name IN (${aoNames})
-    ORDER BY ao_name, start_date`;
-
-  const { headers, rows } = runBigQuery(sql);
-  const aoIdx   = headers.indexOf('ao_name');
-  const dateIdx = headers.indexOf('start_date');
-
-  // Group rows by AO
-  const slotsByAO = {};
-  rows.forEach(function(row) {
-    const ao = row[aoIdx];
-    if (!slotsByAO[ao]) slotsByAO[ao] = [];
-    slotsByAO[ao].push(row[dateIdx]); // 'YYYY-MM-DD'
-  });
-
-  const siteQMap = getAoToSiteQMap();
-
-  // Bucket each AO's open slots under the site Q who owns it, so a site Q
-  // covering several AOs gets a single DM.
-  const bucketsBySiteQ = {};   // siteQ name -> [{ config, weeks, slots }]
-  const orphans        = [];   // AOs with no site Q mapped -> channel fallback
-
-  enabled.forEach(function(config) {
-    const weeks    = config.weeksAhead || DEFAULT_WEEKS_AHEAD;
-    const cutoff   = getCutoffDate_(weeks);
-    const allSlots = slotsByAO[config.ao] || [];
-
-    // Trim to this AO's specific window in case it's shorter than maxWeeks
-    const slots = allSlots.filter(function(d) { return d <= cutoff; });
-
-    if (!slots.length) {
-      Logger.log(config.ao + ': no open slots in next ' + weeks + ' week(s), skipping');
-      return;
-    }
-
-    const entry = { config: config, weeks: weeks, slots: slots };
-    const siteQ = siteQMap[aoSlug_(config.ao)];
-
-    if (!siteQ) {
-      Logger.log(config.ao + ': no site Q in AO_SITEQ, falling back to channel');
-      orphans.push(entry);
-      return;
-    }
-
-    if (!bucketsBySiteQ[siteQ]) bucketsBySiteQ[siteQ] = [];
-    bucketsBySiteQ[siteQ].push(entry);
-  });
-
-  Object.keys(bucketsBySiteQ).forEach(function(siteQ) {
-    const entries = bucketsBySiteQ[siteQ];
-
-    try {
-      sendSiteQDM_(siteQ, buildSiteQMessage_(entries));
-      Logger.log(siteQ + ': DMed ' + entries.length + ' AO(s), ' +
-        entries.reduce(function(n, e) { return n + e.slots.length; }, 0) + ' slot(s)');
-    } catch (err) {
-      Logger.log('site Q ' + siteQ + ' not reachable (' + err.message +
-        '), falling back to channel for ' + entries.length + ' AO(s)');
-      entries.forEach(function(entry) { postEntryToChannel_(entry); });
-    }
-  });
-
-  orphans.forEach(function(entry) { postEntryToChannel_(entry); });
-}
 
 // ---- open Q slot message builders ----
 

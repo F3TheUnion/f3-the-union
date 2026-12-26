@@ -61,30 +61,34 @@ A site Q may cover several AOs (none does right now); they get one DM.
 
 ## Function map
 
+Functions run by hand or by a trigger sit at the top of the file under `RUN THESE`, because the
+editor's Run list follows file order. Helpers end in `_`, which hides them from that list. Never
+rename a function in that section: the triggers are bound to their names.
+
 ### Slack user lookup + DM
-- `getSlackUserId(username)` — normalized name → Slack user ID, memoized in Script Properties
+- `getSlackUserId_(username)` — normalized name → Slack user ID, memoized in Script Properties
   under `slackUserId_<normalized>`. Falls back to `users.list` on a miss.
-- `normalizeName(name)` — lowercase, strip all whitespace.
-- `lookupSlackUserIdFromApi(name)` — scans `users.list`, matching `display_name`, `real_name`,
+- `normalizeName_(name)` — lowercase, strip all whitespace.
+- `lookupSlackUserIdFromApi_(name)` — scans `users.list`, matching `display_name`, `real_name`,
   or `name`. **Throws** `Slack user not found: <name>` on a miss.
 - `sendSlackDMByUsername_(username, text)` — `conversations.open` then `chat.postMessage`.
   Throws if either call comes back `ok: false`, which is what lets the open-Q-slot channel
   fallback trigger.
-- `getAoToSiteQMap()` — `AO_SITEQ` array → `{ slug: siteQName }` object.
+- `getAoToSiteQMap_()` — `AO_SITEQ` array → `{ slug: siteQName }` object.
 
 Cache caveat: user IDs are cached **forever**. If someone changes their Slack display name, the
 stale entry keeps resolving. Clear `slackUserId_*` from Script Properties to force a re-lookup.
 
 ### GitHub
 - `ghRequest_(url, method, payload)` — authenticated GitHub API call.
-- `sheetToJSON(sheetName)` — sheet tab → array of row objects keyed by header.
-- `commitFilesToGitHubSingleCommit(branch, message, files)` — blobs → tree → commit → ref move,
+- `sheetToJSON_(sheetName)` — sheet tab → array of row objects keyed by header.
+- `commitFilesToGitHubSingleCommit_(branch, message, files)` — blobs → tree → commit → ref move,
   so a multi-file update lands as **one** commit. `files` is `{ path: data }`; each value is
   `JSON.stringify`'d, so this only commits JSON.
 
 ### BigQuery
-- `runBigQuery(sql)` → `{ headers, rows }`.
-- `rowsToObjects`, `toDateKey`, `normalizeSheetDate`, `writeToSheet` — result shaping.
+- `runBigQuery_(sql)` → `{ headers, rows }`.
+- `rowsToObjects_`, `toDateKey_`, `normalizeSheetDate_`, `writeToSheet_` — result shaping.
 - `doAllMetrics()` — the umbrella metrics run.
 - `getPaxMetricsBQ`, `getRZMetricsBQ`, `getAOAvgAttendanceBQ`, `getBDAttendanceBQ`,
   `getUniquePaxCountBQ` — individual metric queries.
@@ -141,7 +145,7 @@ as a fallback.
 4. Groups the resulting dates by `ao_name`.
 5. Per AO: trims to that AO's own `weeksAhead` cutoff (which may be shorter than the query
    window) and skips it if nothing is left.
-6. Buckets each remaining AO under its site Q via `aoSlug_` + `getAoToSiteQMap()`, so a site Q
+6. Buckets each remaining AO under its site Q via `aoSlug_` + `getAoToSiteQMap_()`, so a site Q
    covering several AOs gets **one** DM rather than one per AO.
 7. DMs each site Q.
 
@@ -213,6 +217,6 @@ testing — otherwise a run DMs 12 real people.
 
 - **Loose globals.** `slackToken`, `userId`,
   `kinevil`, `floppy`, `uniball` are test leftovers at the top level.
-- **Throw-on-miss.** `lookupSlackUserIdFromApi` throws rather than returning null, so an unknown
+- **Throw-on-miss.** `lookupSlackUserIdFromApi_` throws rather than returning null, so an unknown
   name aborts whatever loop it is inside. Wrap in try/catch when iterating.
 - **`DEBUG_ON` only covers channels.** Any DM-based notification needs its own debug path.

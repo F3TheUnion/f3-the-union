@@ -25,7 +25,7 @@ Each of these is worth **1 point**:
 | PreWork | The KoG form | 2 per week |
 | FNG brought | The KoG form | No cap |
 
-- The same PAX at the same AO on the same day counts once.
+- One beatdown per PAX per day; at two AOs the same day, the first one counts.
 - When a cap is reached, the earliest events in the week count and the later ones don't.
 - One form entry can list several events ("PreWork, BlackOps"); each counts on its own.
 

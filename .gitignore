@@ -14,3 +14,4 @@ docs/codeAPPSScript.md
 scripts/fng-slack-sync.mjs
 scripts/fng-normalize-phones.mjs
 .dev-server.log
+docs/wrapped-2026/

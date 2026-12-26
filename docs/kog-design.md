@@ -45,8 +45,8 @@ f3_the_union --remote` before the push. In this order:
 | FNG brought | logged on the site | none |
 | Bonus | logged on the site, picked from the season's bonus list | none |
 
-- The same man at the same AO on the same day counts once. A BlackOps and a beatdown on the
-  same day are two AOs, so both count.
+- One beatdown per man per day; at two AOs the same day, the first one (by start time) counts.
+  A BlackOps and a beatdown on the same day both count.
 - When a cap is hit, the earliest events of the week count.
 - A man's week = points ÷ 3, as a percentage (always out of 3, so it can pass 100%).
 - A team's week = the average of its men, 0% for anyone with no points.
