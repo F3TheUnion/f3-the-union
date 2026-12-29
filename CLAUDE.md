@@ -6,7 +6,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A Cloudflare Pages app for F3 The Union — a men's fitness group. Features:
 - **Miles tracking**: members log running/walking/rucking/biking/swimming miles
-- **Pre-blast/back-blast generator**: formats Slack workout announcements (`index.html` / `script.js`)
 - **Never-Q tracker**: `never-q/index.html`
 - **Q report**: `q/index.html`
 - **KOG (King of the Gym)**: `kog/index.html`

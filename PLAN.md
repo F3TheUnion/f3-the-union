@@ -9,7 +9,7 @@ Split the current app into two distinct experiences on one domain:
    involved.
 
 2. **Member intranet** (`f3theunion.com/pax/`) — everything that exists today (miles, FNG,
-   Q report, KOG, never-Q, pre-blast generator). Protected by server-side middleware so
+   Q report, KOG, never-Q). Protected by server-side middleware so
    unauthenticated requests never see the HTML.
 
 ---
