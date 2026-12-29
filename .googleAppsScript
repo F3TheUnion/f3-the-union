@@ -10,7 +10,7 @@
 // DEBUG_ON reroutes BOTH channel posts (getTargetChannel_) and site Q DMs
 // (sendSiteQDM_) to the debugging channel / the Comms Q. Turn it on before
 // testing anything that messages real people.
-const DEBUG_ON = true;
+const DEBUG_ON = false;
 
 // ============================================================================
 // RUN THESE - the Run list shows functions in the order they appear here.
@@ -466,7 +466,8 @@ const sql = `
         'The Floor',
         'The Redzone',
         'The Show',
-        'The Dock'
+        'The Dock',
+        'The Den'
       )
       AND a.user_id IS NOT NULL
   ),
@@ -512,7 +513,8 @@ const sql = `
         'The Floor',
         'The Redzone',
         'The Show',
-        'The Dock'
+        'The Dock',
+        'The Den'
       )
     QUALIFY ROW_NUMBER() OVER (
       PARTITION BY planned_q_user_id
@@ -607,7 +609,8 @@ const sql = `
         'The Floor',
         'The Redzone',
         'The Show',
-        'The Dock'
+        'The Dock',
+        'The Den'
       )
       AND a.user_id IS NOT NULL
   ),
@@ -820,6 +823,8 @@ const SLACK_CHANNEL_THE_CLOCKTOWER           = 'C08PSLE3VUM';
 const SLACK_CHANNEL_KIDS_SUMMER_2025         = 'C090QA8KC2G';
 const SLACK_CHANNEL_TRAINING_DUMP            = 'C09DJCYCNJ0';
 
+const SLACK_CHANNEL_THE_DEN                  = 'C0CV8KU2G1Z';
+
 const AO_SITEQ = [
   { ao: 'the_clocktower', siteQ: 'Peach' },
   { ao: 'the_dock', siteQ: 'Outhouse' },
@@ -853,6 +858,7 @@ const AO_CONFIG = [
   { ao: 'The Redzone',    channelId: SLACK_CHANNEL_THE_REDZONE,    enabled: true, weeksAhead: 2 },
   { ao: 'The Show',       channelId: SLACK_CHANNEL_THE_SHOW,       enabled: true, weeksAhead: 1 },
   { ao: 'The Dock',       channelId: SLACK_CHANNEL_THE_DOCK,       enabled: true, weeksAhead: 2 },
+  { ao: 'The Den',        channelId: SLACK_CHANNEL_THE_DEN,        enabled: true, weeksAhead: 2 },
   { ao: 'The Cafeteria',  channelId: SLACK_CHANNEL_THE_CAFETERIA,  enabled: true, weeksAhead: 2 },
   { ao: 'The Forge',      channelId: SLACK_CHANNEL_THE_FORGE,      enabled: true, weeksAhead: 2 },
 ];
@@ -1313,7 +1319,7 @@ const KOG_SITE = 'https://f3theunion.com';
 const KOG_SCORING_URL = KOG_SITE + '/kog/scoring.html';
 // 1st F beatdown AOs: the YTD Beatdowns chart (pax tab). Add new beatdown AOs here.
 const BD_AOS = ['The Fountain', 'The Farm', 'The Plant', 'The Clocktower', 'The Yard', 'The Factory',
-  'The Floor', 'The Redzone', 'The Show', 'The Dock', 'the_downrange'];
+  'The Floor', 'The Redzone', 'The Show', 'The Dock', 'The Den', 'the_downrange'];
 // AOs that count for KoG: the same beatdowns as the YTD Beatdowns chart, plus BlackOps.
 const KOG_AOS = BD_AOS.concat(['BlackOps']);
 // Pre-work never counts as a beatdown. It is an extra event (no series) tagged Pre-Workout in F3 Nation,
@@ -1322,7 +1328,7 @@ const KOG_AOS = BD_AOS.concat(['BlackOps']);
 // Neither does a beatdown on a day its AO doesn't meet, like a Sunday run (Dec 2026). If an AO changes its days,
 // change them here, or its beatdowns stop counting. Downrange and BlackOps can be any day.
 const AO_DAYS = {
-  'The Farm': ['Mon', 'Wed'], 'The Dock': ['Mon', 'Wed'], 'The Fountain': ['Mon', 'Wed'],
+  'The Farm': ['Mon', 'Wed'], 'The Dock': ['Mon', 'Wed'], 'The Fountain': ['Mon', 'Wed'], 'The Den': ['Mon', 'Wed'],
   'The Clocktower': ['Tue', 'Thu'], 'The Factory': ['Tue', 'Thu'], 'The Redzone': ['Tue', 'Thu'], 'The Show': ['Tue', 'Thu'],
   'The Yard': ['Fri'], 'The Floor': ['Fri'], 'The Plant': ['Sat']
 };

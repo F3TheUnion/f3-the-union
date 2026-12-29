@@ -23,6 +23,7 @@ const FNG_LOCATIONS = [
   { name: 'The Floor (Ace Parking Lot)', slackChannelId: 'C04MS0UJHP0' },
   { name: 'The Forge (Richwood Park)', slackChannelId: 'C08CNFCKKD2' },
   { name: 'The Clocktower (Plain City Elementary)', slackChannelId: 'C08PSLE3VUM' },
+  { name: 'The Den (Jerome Township Hall)', slackChannelId: 'C0CV8KU2G1Z' },
   { name: 'The Fountain (Bellefontaine Middle School)', slackChannelId: 'C07E8QBMJ58' },
   { name: 'The Show (Richwood Fairgrounds)', slackChannelId: 'C066VQJLJGL' },
 ];

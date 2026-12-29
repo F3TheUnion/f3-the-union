@@ -55,7 +55,7 @@ f3theunion.com/api/*               <- API (unchanged, auth enforced per-route)
 3. **Find a Workout** — 4 region cards:
    - **Marysville** — The Farm, The Yard, The Factory, The Plant, The Redzone, The Cafeteria, The Floor, The Breakroom
    - **Richwood** — The Dock, The Forge, The Show
-   - **Plain City** — The Clocktower
+   - **Plain City** — The Clocktower, The Den
    - **Bellefontaine** — The Fountain
    - Tapping a card expands it to show AO list with days, start time, and duration
 4. **Contact Us** — name, email, region(s) of interest, message → Slack post

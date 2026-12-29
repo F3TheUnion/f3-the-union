@@ -14,6 +14,7 @@ const aoInfo = {
   '#the_breakroom':  { time: '0600-0645', days: ['F'] },
   '#the_cafeteria':  { time: '0530-0615', days: ['F'] },
   '#the_clocktower': { time: '0515-0600', days: ['Tu', 'Th'] },
+  '#the_den':        { time: '0515-0600', days: ['M', 'W'] },
   '#the_dock':       { time: '0530-0615', days: ['M', 'W'] },
   '#the_factory':    { time: '0530-0615', days: ['Tu', 'Th'] },
   '#the_farm':       { time: '0530-0615', days: ['M', 'W'] },
