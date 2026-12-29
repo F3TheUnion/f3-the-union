@@ -827,6 +827,7 @@ const SLACK_CHANNEL_THE_DEN                  = 'C0CV8KU2G1Z';
 
 const AO_SITEQ = [
   { ao: 'the_clocktower', siteQ: 'Peach' },
+  { ao: 'the_den', siteQ: 'SlipNSlide' },
   { ao: 'the_dock', siteQ: 'Outhouse' },
   { ao: 'the_factory', siteQ: 'Charlotte' },
   { ao: 'the_farm', siteQ: 'DUFRESNE' },
