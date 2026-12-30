@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-26T14:37:19.056Z",
+  "generated_at": "2026-12-30T23:48:34.669Z",
   "window_days": 60,
   "region_org_id": 38363,
   "count": 78,
@@ -12,7 +12,7 @@
       "planned_q_date": null,
       "planned_q_ao": null,
       "q_status": "Never Q",
-      "attended_since_last_q": 16
+      "attended_since_last_q": 14
     },
     {
       "pax": "McStuffins ",
@@ -22,7 +22,7 @@
       "planned_q_date": null,
       "planned_q_ao": null,
       "q_status": "Never Q",
-      "attended_since_last_q": 14
+      "attended_since_last_q": 13
     },
     {
       "pax": "Gucci",
@@ -32,7 +32,7 @@
       "planned_q_date": null,
       "planned_q_ao": null,
       "q_status": "Never Q",
-      "attended_since_last_q": 12
+      "attended_since_last_q": 11
     },
     {
       "pax": "Preemie",
@@ -72,11 +72,21 @@
       "planned_q_date": null,
       "planned_q_ao": null,
       "q_status": "Never Q",
-      "attended_since_last_q": 7
+      "attended_since_last_q": 6
     },
     {
       "pax": "Bernie",
       "user_id": "7863",
+      "last_q_date": null,
+      "last_q_ao": null,
+      "planned_q_date": null,
+      "planned_q_ao": null,
+      "q_status": "Never Q",
+      "attended_since_last_q": 5
+    },
+    {
+      "pax": "Dodo",
+      "user_id": "99806",
       "last_q_date": null,
       "last_q_ao": null,
       "planned_q_date": null,
@@ -105,8 +115,18 @@
       "attended_since_last_q": 5
     },
     {
-      "pax": "Dodo",
-      "user_id": "99806",
+      "pax": "BodyPump",
+      "user_id": "8311",
+      "last_q_date": null,
+      "last_q_ao": null,
+      "planned_q_date": null,
+      "planned_q_ao": null,
+      "q_status": "Never Q",
+      "attended_since_last_q": 4
+    },
+    {
+      "pax": "Uniball",
+      "user_id": "7749",
       "last_q_date": null,
       "last_q_ao": null,
       "planned_q_date": null,
@@ -135,16 +155,6 @@
       "attended_since_last_q": 3
     },
     {
-      "pax": "BodyPump",
-      "user_id": "8311",
-      "last_q_date": null,
-      "last_q_ao": null,
-      "planned_q_date": null,
-      "planned_q_ao": null,
-      "q_status": "Never Q",
-      "attended_since_last_q": 3
-    },
-    {
       "pax": "Dorothy",
       "user_id": "99756",
       "last_q_date": null,
@@ -165,16 +175,6 @@
       "attended_since_last_q": 3
     },
     {
-      "pax": "Uniball",
-      "user_id": "7749",
-      "last_q_date": null,
-      "last_q_ao": null,
-      "planned_q_date": null,
-      "planned_q_ao": null,
-      "q_status": "Never Q",
-      "attended_since_last_q": 3
-    },
-    {
       "pax": "Vixen",
       "user_id": "99683",
       "last_q_date": null,
@@ -185,6 +185,16 @@
       "attended_since_last_q": 3
     },
     {
+      "pax": "Jill",
+      "user_id": "99779",
+      "last_q_date": null,
+      "last_q_ao": null,
+      "planned_q_date": null,
+      "planned_q_ao": null,
+      "q_status": "Never Q",
+      "attended_since_last_q": 2
+    },
+    {
       "pax": "Mistake",
       "user_id": "99868",
       "last_q_date": null,
@@ -193,6 +203,16 @@
       "planned_q_ao": null,
       "q_status": "Never Q",
       "attended_since_last_q": 2
+    },
+    {
+      "pax": "Anaconda",
+      "user_id": "19740",
+      "last_q_date": null,
+      "last_q_ao": null,
+      "planned_q_date": null,
+      "planned_q_ao": null,
+      "q_status": "Never Q",
+      "attended_since_last_q": 1
     },
     {
       "pax": "BigRig",
@@ -207,6 +227,16 @@
     {
       "pax": "Blinker",
       "user_id": "139986",
+      "last_q_date": null,
+      "last_q_ao": null,
+      "planned_q_date": null,
+      "planned_q_ao": null,
+      "q_status": "Never Q",
+      "attended_since_last_q": 1
+    },
+    {
+      "pax": "Brat Man",
+      "user_id": "140197",
       "last_q_date": null,
       "last_q_ao": null,
       "planned_q_date": null,
@@ -235,28 +265,8 @@
       "attended_since_last_q": 1
     },
     {
-      "pax": "Dom Caracozza",
-      "user_id": "140197",
-      "last_q_date": null,
-      "last_q_ao": null,
-      "planned_q_date": null,
-      "planned_q_ao": null,
-      "q_status": "Never Q",
-      "attended_since_last_q": 1
-    },
-    {
-      "pax": "Eleanor",
-      "user_id": "99770",
-      "last_q_date": null,
-      "last_q_ao": null,
-      "planned_q_date": null,
-      "planned_q_ao": null,
-      "q_status": "Never Q",
-      "attended_since_last_q": 1
-    },
-    {
-      "pax": "Jill",
-      "user_id": "99779",
+      "pax": "JLO",
+      "user_id": "127184",
       "last_q_date": null,
       "last_q_ao": null,
       "planned_q_date": null,
@@ -295,16 +305,6 @@
       "attended_since_last_q": 1
     },
     {
-      "pax": "Streaker",
-      "user_id": "139969",
-      "last_q_date": null,
-      "last_q_ao": null,
-      "planned_q_date": null,
-      "planned_q_ao": null,
-      "q_status": "Never Q",
-      "attended_since_last_q": 1
-    },
-    {
       "pax": "Pom Pom",
       "user_id": "131886",
       "last_q_date": "2026-11-13",
@@ -315,16 +315,6 @@
       "attended_since_last_q": 17
     },
     {
-      "pax": "Destiny",
-      "user_id": "99872",
-      "last_q_date": "2026-12-01",
-      "last_q_ao": "The Clocktower",
-      "planned_q_date": null,
-      "planned_q_ao": null,
-      "q_status": "Has Q",
-      "attended_since_last_q": 14
-    },
-    {
       "pax": "Felon",
       "user_id": "137832",
       "last_q_date": "2026-11-03",
@@ -332,13 +322,23 @@
       "planned_q_date": null,
       "planned_q_ao": null,
       "q_status": "Has Q",
-      "attended_since_last_q": 12
+      "attended_since_last_q": 13
     },
     {
       "pax": "Pop Up",
       "user_id": "99897",
       "last_q_date": "2026-11-05",
       "last_q_ao": "The Redzone",
+      "planned_q_date": null,
+      "planned_q_ao": null,
+      "q_status": "Has Q",
+      "attended_since_last_q": 13
+    },
+    {
+      "pax": "Cabana Boy",
+      "user_id": "99795",
+      "last_q_date": "2026-12-03",
+      "last_q_ao": "The Factory",
       "planned_q_date": null,
       "planned_q_ao": null,
       "q_status": "Has Q",
@@ -365,16 +365,6 @@
       "attended_since_last_q": 11
     },
     {
-      "pax": "Cabana Boy",
-      "user_id": "99795",
-      "last_q_date": "2026-12-03",
-      "last_q_ao": "The Factory",
-      "planned_q_date": null,
-      "planned_q_ao": null,
-      "q_status": "Has Q",
-      "attended_since_last_q": 10
-    },
-    {
       "pax": "Bluey",
       "user_id": "13263",
       "last_q_date": "2026-12-09",
@@ -382,17 +372,7 @@
       "planned_q_date": null,
       "planned_q_ao": null,
       "q_status": "Has Q",
-      "attended_since_last_q": 8
-    },
-    {
-      "pax": "Dewey",
-      "user_id": "99740",
-      "last_q_date": "2026-12-01",
-      "last_q_ao": "The Redzone",
-      "planned_q_date": null,
-      "planned_q_ao": null,
-      "q_status": "Has Q",
-      "attended_since_last_q": 6
+      "attended_since_last_q": 10
     },
     {
       "pax": "Bumblebee",
@@ -402,23 +382,23 @@
       "planned_q_date": null,
       "planned_q_ao": null,
       "q_status": "Has Q",
-      "attended_since_last_q": 5
+      "attended_since_last_q": 6
     },
     {
-      "pax": "Kit Kat",
-      "user_id": "99790",
-      "last_q_date": "2026-12-07",
-      "last_q_ao": "The Farm",
+      "pax": "Foghorn",
+      "user_id": "99902",
+      "last_q_date": "2026-12-16",
+      "last_q_ao": "The Dock",
       "planned_q_date": null,
       "planned_q_ao": null,
       "q_status": "Has Q",
-      "attended_since_last_q": 5
+      "attended_since_last_q": 6
     },
     {
-      "pax": "Quaker",
-      "user_id": "7998",
-      "last_q_date": "2026-12-01",
-      "last_q_ao": "The Factory",
+      "pax": "Pamela",
+      "user_id": "123830",
+      "last_q_date": "2026-12-14",
+      "last_q_ao": "The Farm",
       "planned_q_date": null,
       "planned_q_ao": null,
       "q_status": "Has Q",
@@ -455,29 +435,19 @@
       "attended_since_last_q": 3
     },
     {
-      "pax": "Foghorn",
-      "user_id": "99902",
-      "last_q_date": "2026-12-16",
-      "last_q_ao": "The Dock",
+      "pax": "Ball Valve",
+      "user_id": "99767",
+      "last_q_date": "2026-12-24",
+      "last_q_ao": "The Show",
       "planned_q_date": null,
       "planned_q_ao": null,
       "q_status": "Has Q",
-      "attended_since_last_q": 3
+      "attended_since_last_q": 2
     },
     {
-      "pax": "Pamela",
-      "user_id": "123830",
-      "last_q_date": "2026-12-14",
-      "last_q_ao": "The Farm",
-      "planned_q_date": null,
-      "planned_q_ao": null,
-      "q_status": "Has Q",
-      "attended_since_last_q": 3
-    },
-    {
-      "pax": "JellyRoll",
-      "user_id": "65839",
-      "last_q_date": "2026-12-17",
+      "pax": "Id10t",
+      "user_id": "99792",
+      "last_q_date": "2026-11-26",
       "last_q_ao": "The Show",
       "planned_q_date": null,
       "planned_q_ao": null,
@@ -505,6 +475,26 @@
       "attended_since_last_q": 2
     },
     {
+      "pax": "SlipNSlide",
+      "user_id": "13329",
+      "last_q_date": "2026-12-17",
+      "last_q_ao": "The Clocktower",
+      "planned_q_date": null,
+      "planned_q_ao": null,
+      "q_status": "Has Q",
+      "attended_since_last_q": 2
+    },
+    {
+      "pax": "Village People",
+      "user_id": "160",
+      "last_q_date": "2026-12-22",
+      "last_q_ao": "The Factory",
+      "planned_q_date": null,
+      "planned_q_ao": null,
+      "q_status": "Has Q",
+      "attended_since_last_q": 2
+    },
+    {
       "pax": "beaker",
       "user_id": "58241",
       "last_q_date": "2026-12-15",
@@ -513,16 +503,6 @@
       "planned_q_ao": null,
       "q_status": "Has Q",
       "attended_since_last_q": 2
-    },
-    {
-      "pax": "Id10t",
-      "user_id": "99792",
-      "last_q_date": "2026-11-26",
-      "last_q_ao": "The Show",
-      "planned_q_date": null,
-      "planned_q_ao": null,
-      "q_status": "Has Q",
-      "attended_since_last_q": 1
     },
     {
       "pax": "Kinevil",
@@ -545,10 +525,10 @@
       "attended_since_last_q": 1
     },
     {
-      "pax": "Outhouse",
-      "user_id": "99869",
-      "last_q_date": "2026-12-23",
-      "last_q_ao": "The Dock",
+      "pax": "Pididle",
+      "user_id": "13264",
+      "last_q_date": "2026-12-22",
+      "last_q_ao": "The Redzone",
       "planned_q_date": null,
       "planned_q_ao": null,
       "q_status": "Has Q",
@@ -565,20 +545,20 @@
       "attended_since_last_q": 1
     },
     {
-      "pax": "Shrink",
-      "user_id": "7748",
-      "last_q_date": "2026-12-19",
-      "last_q_ao": "The Plant",
+      "pax": "Precious",
+      "user_id": "88672",
+      "last_q_date": "2026-12-17",
+      "last_q_ao": "The Redzone",
       "planned_q_date": null,
       "planned_q_ao": null,
       "q_status": "Has Q",
       "attended_since_last_q": 1
     },
     {
-      "pax": "SlipNSlide",
-      "user_id": "13329",
-      "last_q_date": "2026-12-17",
-      "last_q_ao": "The Clocktower",
+      "pax": "Shrink",
+      "user_id": "7748",
+      "last_q_date": "2026-12-19",
+      "last_q_ao": "The Plant",
       "planned_q_date": null,
       "planned_q_ao": null,
       "q_status": "Has Q",
@@ -595,40 +575,10 @@
       "attended_since_last_q": 1
     },
     {
-      "pax": "Village People",
-      "user_id": "160",
-      "last_q_date": "2026-12-22",
-      "last_q_ao": "The Factory",
-      "planned_q_date": null,
-      "planned_q_ao": null,
-      "q_status": "Has Q",
-      "attended_since_last_q": 1
-    },
-    {
-      "pax": "Ball Valve",
-      "user_id": "99767",
-      "last_q_date": "2026-12-24",
-      "last_q_ao": "The Show",
-      "planned_q_date": null,
-      "planned_q_ao": null,
-      "q_status": "Has Q",
-      "attended_since_last_q": 0
-    },
-    {
       "pax": "Bandwagon",
       "user_id": "99912",
       "last_q_date": "2026-12-15",
       "last_q_ao": "The Clocktower",
-      "planned_q_date": null,
-      "planned_q_ao": null,
-      "q_status": "Has Q",
-      "attended_since_last_q": 0
-    },
-    {
-      "pax": "Charlotte",
-      "user_id": "99839",
-      "last_q_date": "2026-12-25",
-      "last_q_ao": "The Yard",
       "planned_q_date": null,
       "planned_q_ao": null,
       "q_status": "Has Q",
@@ -645,30 +595,40 @@
       "attended_since_last_q": 0
     },
     {
-      "pax": "Peach",
-      "user_id": "40205",
-      "last_q_date": "2026-12-24",
+      "pax": "Iceberg",
+      "user_id": "7869",
+      "last_q_date": "2026-12-26",
+      "last_q_ao": "The Plant",
+      "planned_q_date": null,
+      "planned_q_ao": null,
+      "q_status": "Has Q",
+      "attended_since_last_q": 0
+    },
+    {
+      "pax": "JellyRoll",
+      "user_id": "65839",
+      "last_q_date": "2026-12-29",
+      "last_q_ao": "The Show",
+      "planned_q_date": null,
+      "planned_q_ao": null,
+      "q_status": "Has Q",
+      "attended_since_last_q": 0
+    },
+    {
+      "pax": "Kit Kat",
+      "user_id": "99790",
+      "last_q_date": "2026-12-29",
+      "last_q_ao": "The Factory",
+      "planned_q_date": null,
+      "planned_q_ao": null,
+      "q_status": "Has Q",
+      "attended_since_last_q": 0
+    },
+    {
+      "pax": "Pinkie",
+      "user_id": "8439",
+      "last_q_date": "2026-12-29",
       "last_q_ao": "The Clocktower",
-      "planned_q_date": null,
-      "planned_q_ao": null,
-      "q_status": "Has Q",
-      "attended_since_last_q": 0
-    },
-    {
-      "pax": "Pididle",
-      "user_id": "13264",
-      "last_q_date": "2026-12-22",
-      "last_q_ao": "The Redzone",
-      "planned_q_date": null,
-      "planned_q_ao": null,
-      "q_status": "Has Q",
-      "attended_since_last_q": 0
-    },
-    {
-      "pax": "Precious",
-      "user_id": "88672",
-      "last_q_date": "2026-12-17",
-      "last_q_ao": "The Redzone",
       "planned_q_date": null,
       "planned_q_ao": null,
       "q_status": "Has Q",
@@ -685,44 +645,44 @@
       "attended_since_last_q": 0
     },
     {
-      "pax": "Iceberg",
-      "user_id": "7869",
-      "last_q_date": "2026-12-26",
-      "last_q_ao": "The Plant",
-      "planned_q_date": "2026-12-26",
-      "planned_q_ao": "The Plant",
+      "pax": "harbaugh 3-5",
+      "user_id": "99802",
+      "last_q_date": "2026-12-28",
+      "last_q_ao": "The Fountain",
+      "planned_q_date": null,
+      "planned_q_ao": null,
+      "q_status": "Has Q",
+      "attended_since_last_q": 0
+    },
+    {
+      "pax": "Charlotte",
+      "user_id": "99839",
+      "last_q_date": "2026-12-25",
+      "last_q_ao": "The Yard",
+      "planned_q_date": "2026-12-30",
+      "planned_q_ao": "The Fountain",
       "q_status": "Future Q Scheduled",
       "attended_since_last_q": 0
     },
     {
-      "pax": "Floppy Disk",
-      "user_id": "23132",
-      "last_q_date": "2026-12-09",
+      "pax": "Dufrense",
+      "user_id": "13261",
+      "last_q_date": "2026-12-30",
+      "last_q_ao": "The Farm",
+      "planned_q_date": "2026-12-30",
+      "planned_q_ao": "The Farm",
+      "q_status": "Future Q Scheduled",
+      "attended_since_last_q": 0
+    },
+    {
+      "pax": "Outhouse",
+      "user_id": "99869",
+      "last_q_date": "2026-12-30",
       "last_q_ao": "The Dock",
-      "planned_q_date": "2026-12-28",
+      "planned_q_date": "2026-12-30",
       "planned_q_ao": "The Dock",
       "q_status": "Future Q Scheduled",
-      "attended_since_last_q": -2
-    },
-    {
-      "pax": "harbaugh 3-5",
-      "user_id": "99802",
-      "last_q_date": "2026-12-14",
-      "last_q_ao": "The Fountain",
-      "planned_q_date": "2026-12-28",
-      "planned_q_ao": "The Fountain",
-      "q_status": "Future Q Scheduled",
-      "attended_since_last_q": -2
-    },
-    {
-      "pax": "Pinkie",
-      "user_id": "8439",
-      "last_q_date": null,
-      "last_q_ao": null,
-      "planned_q_date": "2026-12-29",
-      "planned_q_ao": "The Clocktower",
-      "q_status": "Future Q Scheduled",
-      "attended_since_last_q": -3
+      "attended_since_last_q": 0
     },
     {
       "pax": "Alice",
@@ -732,17 +692,17 @@
       "planned_q_date": "2026-12-31",
       "planned_q_ao": "The Factory",
       "q_status": "Future Q Scheduled",
-      "attended_since_last_q": -5
+      "attended_since_last_q": -1
     },
     {
-      "pax": "Dufrense",
-      "user_id": "13261",
-      "last_q_date": "2026-12-23",
-      "last_q_ao": "The Farm",
+      "pax": "Floppy Disk",
+      "user_id": "23132",
+      "last_q_date": "2026-12-28",
+      "last_q_ao": "The Dock",
       "planned_q_date": "2026-12-31",
-      "planned_q_ao": "The Clocktower",
+      "planned_q_ao": "The Show",
       "q_status": "Future Q Scheduled",
-      "attended_since_last_q": -5
+      "attended_since_last_q": -1
     },
     {
       "pax": "Ocho ",
@@ -752,7 +712,27 @@
       "planned_q_date": "2026-12-31",
       "planned_q_ao": "The Redzone",
       "q_status": "Future Q Scheduled",
-      "attended_since_last_q": -5
+      "attended_since_last_q": -1
+    },
+    {
+      "pax": "Peach",
+      "user_id": "40205",
+      "last_q_date": "2026-12-24",
+      "last_q_ao": "The Clocktower",
+      "planned_q_date": "2026-12-31",
+      "planned_q_ao": "The Clocktower",
+      "q_status": "Future Q Scheduled",
+      "attended_since_last_q": -1
+    },
+    {
+      "pax": "Quaker",
+      "user_id": "7998",
+      "last_q_date": "2026-12-01",
+      "last_q_ao": "The Factory",
+      "planned_q_date": "2027-01-02",
+      "planned_q_ao": "The Plant",
+      "q_status": "Future Q Scheduled",
+      "attended_since_last_q": -3
     },
     {
       "pax": "Gepetto",
@@ -762,7 +742,7 @@
       "planned_q_date": "2027-01-05",
       "planned_q_ao": "The Clocktower",
       "q_status": "Future Q Scheduled",
-      "attended_since_last_q": -10
+      "attended_since_last_q": -6
     },
     {
       "pax": "Rugrat",
@@ -772,17 +752,37 @@
       "planned_q_date": "2027-01-07",
       "planned_q_ao": "The Clocktower",
       "q_status": "Future Q Scheduled",
+      "attended_since_last_q": -8
+    },
+    {
+      "pax": "Dewey",
+      "user_id": "99740",
+      "last_q_date": "2026-12-29",
+      "last_q_ao": "The Redzone",
+      "planned_q_date": "2027-01-08",
+      "planned_q_ao": "The Floor",
+      "q_status": "Future Q Scheduled",
+      "attended_since_last_q": -9
+    },
+    {
+      "pax": "Destiny",
+      "user_id": "99872",
+      "last_q_date": "2026-12-28",
+      "last_q_ao": "The Farm",
+      "planned_q_date": "2027-01-11",
+      "planned_q_ao": "The Den",
+      "q_status": "Future Q Scheduled",
       "attended_since_last_q": -12
     },
     {
       "pax": "Swiper",
       "user_id": "133123",
-      "last_q_date": "2026-10-27",
-      "last_q_ao": "The Clocktower",
+      "last_q_date": null,
+      "last_q_ao": null,
       "planned_q_date": "2027-01-12",
       "planned_q_ao": "The Clocktower",
       "q_status": "Future Q Scheduled",
-      "attended_since_last_q": -17
+      "attended_since_last_q": -13
     }
   ]
 }
