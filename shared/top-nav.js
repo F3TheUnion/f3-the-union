@@ -18,6 +18,7 @@
     '</div>' +
     '</details>' +
     '<a href="/pax/kog/">KoG</a>' +
+    '<a href="/pax/hundo4hundo/">hundo4hundo</a>' +
     '<a href="/pax/fitness-test/">Fitness Test</a>' +
     '<a href="/pax/reminders/">Reminders</a>' +
     '</nav>' +

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>hundo4hundo</title>
+  <link rel="icon" href="/favicon.ico" />
+  <link rel="stylesheet" href="../../style.css" />
+  <link rel="stylesheet" href="/public.css" />
+  <style>
+    body { max-width: 900px; }
+    main { padding: 1rem; }
+    h1 { margin: 0; text-transform: none; }
+    h2 { margin-top: 0; }
+    .panel { border: 1px solid #d7dce8; border-radius: 6px; padding: 1rem; margin: 1rem 0; background: #fff; }
+    .active { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.4rem 1rem; font-weight: 600; }
+    .entry { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: end; }
+    .entry label { display: grid; gap: 0.35rem; margin: 0; font-weight: 700; }
+    .entry input, .entry button { font: inherit; box-sizing: border-box; min-height: 2.75rem; margin: 0; border-radius: 4px; }
+    .entry input { width: 12rem; padding: 0.5rem 0.6rem; border: 1px solid #cfd6e5; }
+    .entry button { border: 0; background: #1f3b6d; color: #fff; padding: 0.5rem 1.4rem; font-weight: 800; cursor: pointer; }
+    .entry button:disabled { opacity: 0.5; cursor: default; }
+    .status { min-height: 1.4rem; margin: 0.8rem 0 0; font-weight: 700; }
+    .status.error { color: #8a271f; }
+  </style>
+</head>
+<body>
+  <div id="top-nav"></div><script src="/shared/top-nav.js"></script>
+  <main>
+  <h1>hundo4hundo</h1>
+
+  <section class="panel">
+    <h2>Still active <span id="count"></span></h2>
+    <ul id="active" class="active"></ul>
+  </section>
+
+  <section class="panel">
+    <form id="form" class="entry">
+      <label>Date <input id="date" type="date" required disabled /></label>
+      <button id="complete" type="submit" disabled>Complete</button>
+    </form>
+    <p id="status" class="status" role="status"></p>
+  </section>
+
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let state = null;
+
+    async function api(path, options = {}) {
+      const res = await fetch(`/api${path}`, { headers: { 'content-type': 'application/json' }, ...options });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) throw new Error(data.error?.message || 'Something went wrong.');
+      return data;
+    }
+
+    function pretty(ymd) {
+      return new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric' });
+    }
+
+    function setStatus(text, isError = false) {
+      $('status').textContent = text;
+      $('status').classList.toggle('error', isError);
+    }
+
+    function showDate() {
+      const date = $('date').value;
+      const inRange = date >= state.startDate && date <= state.lastDay;
+      $('complete').disabled = !inRange || date !== state.nextDay;
+      if (state.lastDay < state.startDate) setStatus(`Starts ${pretty(state.startDate)}.`);
+      else if (!inRange) setStatus(date ? `Pick a date from ${pretty(state.startDate)} to ${pretty(state.lastDay)}.` : '');
+      else if (date < state.nextDay) setStatus(`${pretty(date)} is complete.`);
+      else if (date > state.nextDay) setStatus(`Complete ${pretty(state.nextDay)} first.`);
+      else setStatus('');
+    }
+
+    function render(data) {
+      state = data;
+      $('count').textContent = `(${data.active.length})`;
+      $('active').replaceChildren(...data.active.map((name) => {
+        const li = document.createElement('li');
+        li.textContent = name;
+        return li;
+      }));
+      const started = data.lastDay >= data.startDate;
+      $('date').disabled = !started;
+      $('date').min = data.startDate;
+      $('date').max = started ? data.lastDay : data.startDate;
+      if (!$('date').value) $('date').value = started ? data.lastDay : data.startDate;
+      showDate();
+    }
+
+    $('date').addEventListener('input', showDate);
+
+    $('form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      $('complete').disabled = true;
+      try {
+        render(await api('/hundo/complete', { method: 'POST', body: JSON.stringify({ date: $('date').value }) }));
+      } catch (err) {
+        $('complete').disabled = false;
+        setStatus(err.message, true);
+      }
+    });
+
+    api('/hundo').then(render).catch((err) => setStatus(err.message, true));
+  </script>
+</body>
+</html>
