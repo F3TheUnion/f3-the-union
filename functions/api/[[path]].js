@@ -1730,42 +1730,55 @@ function hundoDayNumber(ymd) {
   return Math.round((Date.parse(`${ymd}T00:00:00Z`) - Date.parse(`${HUNDO_START}T00:00:00Z`)) / DAY_MS) + 1;
 }
 
+// Days a man must have done to be active. Today and yesterday are not held against
+// anyone, so there is time to enter them.
+function hundoDaysNeeded() {
+  const graceDay = addDaysYmd(easternTodayYmd(), -2);
+  return Math.max(1, hundoDayNumber(graceDay < HUNDO_END ? graceDay : HUNDO_END));
+}
+
+async function hundoDayCount(ctx, personId) {
+  return (await ctx.env.DB.prepare('SELECT COUNT(*) AS n FROM hundo_days WHERE person_id = ?').bind(personId).first()).n;
+}
+
 async function getHundo(ctx, person) {
   const today = easternTodayYmd();
   const lastDay = today < HUNDO_END ? today : HUNDO_END;
-  // Today and yesterday are not held against anyone, so there is time to enter them.
-  const graceDay = addDaysYmd(today, -2);
-  const daysNeeded = Math.max(1, hundoDayNumber(graceDay < HUNDO_END ? graceDay : HUNDO_END));
-  const [active, mine] = await Promise.all([
+  const [active, myCount] = await Promise.all([
     ctx.env.DB.prepare(
-      `SELECT p.f3_name FROM hundo_days h JOIN people p ON p.id = h.person_id
+      `SELECT p.id, p.f3_name, COUNT(*) AS n FROM hundo_days h JOIN people p ON p.id = h.person_id
        WHERE p.is_active = 1
        GROUP BY p.id HAVING COUNT(*) >= ?
        ORDER BY p.f3_name COLLATE NOCASE`,
-    ).bind(daysNeeded).all(),
-    ctx.env.DB.prepare('SELECT COUNT(*) AS n FROM hundo_days WHERE person_id = ?').bind(person.id).first(),
+    ).bind(hundoDaysNeeded()).all(),
+    hundoDayCount(ctx, person.id),
   ]);
   return json({
     ok: true,
     startDate: HUNDO_START,
     lastDay,
-    nextDay: addDaysYmd(HUNDO_START, mine.n),
-    active: active.results.map((r) => r.f3_name),
+    me: { id: person.id, name: person.f3_name, nextDay: addDaysYmd(HUNDO_START, myCount) },
+    active: active.results.map((r) => ({ id: r.id, name: r.f3_name, nextDay: addDaysYmd(HUNDO_START, r.n) })),
   });
 }
 
 async function completeHundoDay(ctx, person) {
-  const date = requireDate((await body(ctx)).date);
+  const input = await body(ctx);
+  const date = requireDate(input.date);
+  const pax = input.personId && input.personId !== person.id ? await getActivePerson(ctx, input.personId) : person;
   if (date < HUNDO_START || date > HUNDO_END) throw new ApiError('VALIDATION_ERROR', 'Pick a date in 2027.');
   if (date > easternTodayYmd()) throw new ApiError('VALIDATION_ERROR', 'That day has not happened yet.');
+  // Anyone can mark a day for a man who is still active; a man who is behind catches himself up.
+  if (pax.id !== person.id && (await hundoDayCount(ctx, pax.id)) < hundoDaysNeeded()) {
+    throw new ApiError('VALIDATION_ERROR', `${pax.f3_name} is not active, so only he can enter his days.`);
+  }
   // The count check and the insert are one statement, so a day can never be skipped.
   const result = await ctx.env.DB.prepare(
     `INSERT INTO hundo_days (person_id, day)
      SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM hundo_days WHERE person_id = ?1) = ?3`,
-  ).bind(person.id, date, hundoDayNumber(date) - 1).run();
+  ).bind(pax.id, date, hundoDayNumber(date) - 1).run();
   if (!result.meta.changes) {
-    const { n } = await ctx.env.DB.prepare('SELECT COUNT(*) AS n FROM hundo_days WHERE person_id = ?')
-      .bind(person.id).first();
+    const n = await hundoDayCount(ctx, pax.id);
     // Already completed (a double tap, say) is fine; a gap is not.
     if (n < hundoDayNumber(date)) {
       throw new ApiError('VALIDATION_ERROR', `Complete ${addDaysYmd(HUNDO_START, n)} first.`);
