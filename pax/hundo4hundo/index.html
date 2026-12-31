@@ -14,7 +14,9 @@
     h1 { margin: 0; text-transform: none; }
     h2 { margin-top: 0; }
     .panel { border: 1px solid #d7dce8; border-radius: 6px; padding: 1rem; margin: 1rem 0; background: #fff; }
-    .active { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.4rem 1rem; font-weight: 600; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #d7dce8; padding: 0.45rem 0.6rem; text-align: left; }
+    th { background: #d9e3f7; color: #1f3b6d; }
     .entry { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: end; }
     .entry label { display: grid; gap: 0.35rem; margin: 0; font-weight: 700; }
     .entry input, .entry select, .entry button { font: inherit; box-sizing: border-box; min-height: 2.75rem; margin: 0; border-radius: 4px; }
@@ -31,8 +33,11 @@
   <h1>hundo4hundo</h1>
 
   <section class="panel">
-    <h2>Still active <span id="count"></span></h2>
-    <ul id="active" class="active"></ul>
+    <h2>Still active: <span id="count"></span></h2>
+    <table>
+      <thead><tr><th>PAX</th><th>Last Date</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
   </section>
 
   <section class="panel">
@@ -67,7 +72,7 @@
     }
 
     function selected() {
-      return state.active.find((p) => p.id === $('pax').value) || state.me;
+      return state.pax.find((p) => p.id === $('pax').value) || state.me;
     }
 
     function showDate() {
@@ -84,14 +89,16 @@
 
     function render(data) {
       state = data;
-      $('count').textContent = `(${data.active.length})`;
-      $('active').replaceChildren(...data.active.map((p) => {
-        const li = document.createElement('li');
-        li.textContent = p.name;
-        return li;
+      const active = data.pax.filter((p) => p.active);
+      $('count').textContent = active.length;
+      $('rows').replaceChildren(...data.pax.map((p) => {
+        const row = document.createElement('tr');
+        row.insertCell().textContent = p.name;
+        row.insertCell().textContent = pretty(p.lastDate);
+        return row;
       }));
       const keep = $('pax').value;
-      const choices = [data.me, ...data.active.filter((p) => p.id !== data.me.id)];
+      const choices = [data.me, ...active.filter((p) => p.id !== data.me.id).sort((a, b) => a.name.localeCompare(b.name))];
       $('pax').replaceChildren(...choices.map((p) => new Option(p.name, p.id)));
       if (choices.some((p) => p.id === keep)) $('pax').value = keep;
       $('pax').disabled = false;

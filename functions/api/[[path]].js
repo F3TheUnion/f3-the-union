@@ -1744,13 +1744,14 @@ async function hundoDayCount(ctx, personId) {
 async function getHundo(ctx, person) {
   const today = easternTodayYmd();
   const lastDay = today < HUNDO_END ? today : HUNDO_END;
-  const [active, myCount] = await Promise.all([
+  const daysNeeded = hundoDaysNeeded();
+  const [pax, myCount] = await Promise.all([
     ctx.env.DB.prepare(
       `SELECT p.id, p.f3_name, COUNT(*) AS n FROM hundo_days h JOIN people p ON p.id = h.person_id
        WHERE p.is_active = 1
-       GROUP BY p.id HAVING COUNT(*) >= ?
-       ORDER BY p.f3_name COLLATE NOCASE`,
-    ).bind(hundoDaysNeeded()).all(),
+       GROUP BY p.id
+       ORDER BY n DESC, p.f3_name COLLATE NOCASE`,
+    ).all(),
     hundoDayCount(ctx, person.id),
   ]);
   return json({
@@ -1758,7 +1759,14 @@ async function getHundo(ctx, person) {
     startDate: HUNDO_START,
     lastDay,
     me: { id: person.id, name: person.f3_name, nextDay: addDaysYmd(HUNDO_START, myCount) },
-    active: active.results.map((r) => ({ id: r.id, name: r.f3_name, nextDay: addDaysYmd(HUNDO_START, r.n) })),
+    // Days are done in order, so the day count gives the last date, and sorting by one sorts by the other.
+    pax: pax.results.map((r) => ({
+      id: r.id,
+      name: r.f3_name,
+      lastDate: addDaysYmd(HUNDO_START, r.n - 1),
+      nextDay: addDaysYmd(HUNDO_START, r.n),
+      active: r.n >= daysNeeded,
+    })),
   });
 }
 
