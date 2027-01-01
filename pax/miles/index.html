@@ -339,6 +339,10 @@
           Swim
           <input id="swim-miles" data-activity="swim" type="number" min="0" max="1000" step="0.01" inputmode="decimal" />
         </label>
+        <label>
+          Row
+          <input id="row-miles" data-activity="row" type="number" min="0" max="1000" step="0.01" inputmode="decimal" />
+        </label>
       </div>
       <div class="actions" style="margin-top: 0.65rem;">
         <button id="save-entry" type="submit">Submit Miles</button>
@@ -510,7 +514,7 @@
       if (!mine.length) return null;
       const by = {};
       mine.forEach((e) => { by[e.category] = (by[e.category] || 0) + Number(e.miles || 0); });
-      const earned = Math.round(((by.run || 0) + (by.walk || 0) + (by.ruck || 0) + (by.bike || 0) / BIKE_DIVISOR + (by.swim || 0) * SWIM_MULTIPLIER) * 100) / 100;
+      const earned = Math.round(((by.run || 0) + (by.walk || 0) + (by.ruck || 0) + (by.row || 0) + (by.bike || 0) / BIKE_DIVISOR + (by.swim || 0) * SWIM_MULTIPLIER) * 100) / 100;
       return { by, earned };
     }
 
@@ -525,7 +529,7 @@
 
     content.innerHTML = rows.map(({ label, date, data }) => {
       const [, month, day] = date.split('-');
-      const parts = ['run', 'walk', 'ruck', 'bike', 'swim']
+      const parts = ['run', 'walk', 'ruck', 'bike', 'swim', 'row']
         .filter((cat) => (data.by[cat] || 0) > 0)
         .map((cat) => `${categoryName(cat)} ${Number(data.by[cat]).toFixed(2)}`);
       return `<div class="daily-summary-row">
@@ -568,7 +572,8 @@
       walk: 'walks',
       ruck: 'rucks',
       bike: 'bikes',
-      swim: 'swims'
+      swim: 'swims',
+      row: 'rows'
     }[value] || 'entries';
   }
 
@@ -578,7 +583,8 @@
       walk: 'Walk',
       ruck: 'Ruck',
       bike: 'Bike',
-      swim: 'Swim'
+      swim: 'Swim',
+      row: 'Row'
     }[value] || value;
   }
 

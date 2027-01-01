@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What This Is
 
 A Cloudflare Pages app for F3 The Union — a men's fitness group. Features:
-- **Miles tracking**: members log running/walking/rucking/biking/swimming miles
+- **Miles tracking**: members log running/walking/rucking/biking/swimming/rowing miles
 - **Never-Q tracker**: `never-q/index.html`
 - **Q report**: `q/index.html`
 - **KOG (King of the Gym)**: `kog/index.html`
@@ -56,7 +56,7 @@ Run from the repo root. Scripts that print SQL write it to `data/` (git-ignored)
 
 ## Key Data Model Notes
 
-- `miles_entries` stores one row per activity category per submission. Bike miles are divided by 3 and swim miles multiplied by 4 when computing totals (in `milesSummary`).
+- `miles_entries` stores one row per activity category per submission. Bike miles are divided by 3 and swim miles multiplied by 4 (rowing counts 1 for 1) when computing totals (in `milesSummary`).
 - `same_day_activity_confirmed = 1` flags entries the user explicitly confirmed as a second same-day activity (not a duplicate).
 - `source_row_number` tracks the original row from spreadsheet imports for traceability.
 - People are identified by `f3_name` (their Slack display name) throughout the UI, not email.

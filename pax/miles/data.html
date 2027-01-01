@@ -363,6 +363,7 @@
             <th>Ruck</th>
             <th>Bike (/3)</th>
             <th>Swim (X4)</th>
+            <th>Row</th>
             <th>Total</th>
           </tr>
         </thead>
@@ -409,6 +410,7 @@
           <option value="ruck">Ruck</option>
           <option value="bike">Bike</option>
           <option value="swim">Swim</option>
+          <option value="row">Row</option>
         </select>
       </label>
       <label class="muted" id="row-count"></label>
@@ -426,6 +428,7 @@
             <th><button data-sort="ruck" type="button">Ruck</button></th>
             <th><button data-sort="bike" type="button">Bike</button></th>
             <th><button data-sort="swim" type="button">Swim</button></th>
+            <th><button data-sort="row" type="button">Rowing</button></th>
           </tr>
         </thead>
         <tbody id="raw-body"></tbody>
@@ -435,7 +438,7 @@
 
   <script>
   const DATA_BASE = '/api/miles/';
-  const numberFields = ['run', 'walk', 'ruck', 'bike', 'swim'];
+  const numberFields = ['run', 'walk', 'ruck', 'bike', 'swim', 'row'];
   const BIKE_DIVISOR = 3;
   const SWIM_MULTIPLIER = 4;
   let rawRows = [];
@@ -509,6 +512,7 @@
     return Number(row.run || 0)
       + Number(row.walk || 0)
       + Number(row.ruck || 0)
+      + Number(row.row || 0)
       + (Number(row.bike || 0) / BIKE_DIVISOR)
       + (Number(row.swim || 0) * SWIM_MULTIPLIER);
   }
@@ -539,6 +543,7 @@
           ruck: 0,
           bike: 0,
           swim: 0,
+          row: 0,
           total: 0
         };
       }
@@ -553,7 +558,7 @@
     Object.values(byPerson).forEach((entry) => {
       entry.bike = entry.bike / BIKE_DIVISOR;
       entry.swim = entry.swim * SWIM_MULTIPLIER;
-      entry.total = entry.run + entry.walk + entry.ruck + entry.bike + entry.swim;
+      entry.total = entry.run + entry.walk + entry.ruck + entry.bike + entry.swim + entry.row;
       numberFields.forEach((field) => {
         entry[field] = round2(entry[field]);
       });
@@ -577,7 +582,7 @@
       if (year && !(row.date || '').startsWith(year)) return;
       const name = row.name || '';
       if (!name) return;
-      if (!byPerson[name]) byPerson[name] = { name, run: 0, walk: 0, ruck: 0, bike: 0, swim: 0 };
+      if (!byPerson[name]) byPerson[name] = { name, run: 0, walk: 0, ruck: 0, bike: 0, swim: 0, row: 0 };
       numberFields.forEach((field) => { byPerson[name][field] += Number(row[field] || 0); });
     });
     return Object.values(byPerson).map((p) => {
@@ -588,8 +593,9 @@
         ruck: round2(p.ruck),
         bike: round2(p.bike / BIKE_DIVISOR),
         swim: round2(p.swim * SWIM_MULTIPLIER),
+        row: round2(p.row),
       };
-      person.total = round2(person.run + person.walk + person.ruck + person.bike + person.swim);
+      person.total = round2(person.run + person.walk + person.ruck + person.bike + person.swim + person.row);
       return person;
     });
   }
@@ -686,6 +692,7 @@
         <td>${formatMiles(row.ruck)}</td>
         <td>${formatMiles(row.bike)}</td>
         <td>${formatMiles(row.swim)}</td>
+        <td>${formatMiles(row.row)}</td>
       `;
       body.appendChild(tr);
     });
@@ -716,6 +723,7 @@
         <td>${formatMiles(person.ruck)}</td>
         <td>${formatMiles(person.bike)}</td>
         <td>${formatMiles(person.swim)}</td>
+        <td>${formatMiles(person.row)}</td>
         <td><strong>${formatMiles(person.total)}</strong></td>
       `;
       body.appendChild(tr);
@@ -738,6 +746,7 @@
         ruck: 0,
         bike: 0,
         swim: 0,
+        row: 0,
         total: 0
       });
       const rowsHtml = details.length
@@ -749,10 +758,11 @@
               <td>${formatMiles(m.ruck)}</td>
               <td>${formatMiles(m.bike)}</td>
               <td>${formatMiles(m.swim)}</td>
+              <td>${formatMiles(m.row)}</td>
               <td><strong>${formatMiles(m.total)}</strong></td>
             </tr>
           `).join('')
-        : `<tr><td colspan="7" class="muted">No monthly entries found.</td></tr>`;
+        : `<tr><td colspan="8" class="muted">No monthly entries found.</td></tr>`;
 
       detailRow.innerHTML = `
         <td colspan="9">
@@ -766,6 +776,7 @@
                   <th>Ruck</th>
                   <th>Bike (/3)</th>
                   <th>Swim (X4)</th>
+                  <th>Row</th>
                   <th>Total</th>
                 </tr>
               </thead>
@@ -778,6 +789,7 @@
                   <th>${formatMiles(detailTotals.ruck)}</th>
                   <th>${formatMiles(detailTotals.bike)}</th>
                   <th>${formatMiles(detailTotals.swim)}</th>
+                  <th>${formatMiles(detailTotals.row)}</th>
                   <th>${formatMiles(detailTotals.total)}</th>
                 </tr>
               </tfoot>

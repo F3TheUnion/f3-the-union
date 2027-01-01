@@ -3,7 +3,7 @@ const loginCodeExpiresMs = 10 * 60 * 1000;
 const sessionExpiresMs = 30 * 24 * 60 * 60 * 1000;
 const maxLoginAttempts = 5;
 const devLoginCode = '000000';
-const categories = ['run', 'walk', 'ruck', 'bike', 'swim'];
+const categories = ['run', 'walk', 'ruck', 'bike', 'swim', 'row'];
 const categorySet = new Set(categories);
 
 const SLACK_INVITE_URL = 'https://join.slack.com/t/f3theunion/shared_invite/zt-4is1w2k1u-WWWqzqxAGb3zpoAl~NDhHw';
@@ -222,7 +222,7 @@ function parseYmd(value) {
 
 function requireCategory(value) {
   if (typeof value !== 'string' || !categorySet.has(value)) {
-    throw new ApiError('VALIDATION_ERROR', 'Choose run, walk, ruck, bike, or swim.');
+    throw new ApiError('VALIDATION_ERROR', 'Choose run, walk, ruck, bike, swim, or row.');
   }
   return value;
 }
@@ -1113,6 +1113,7 @@ function expandEntry(row, index = 0) {
     ruck: 0,
     bike: 0,
     swim: 0,
+    row: 0,
     submittedByName: row.submittedByName,
   };
   expanded[row.category] = Number(row.miles || 0);
@@ -1142,7 +1143,8 @@ async function milesSummary(ctx, url) {
             SUM(CASE WHEN e.category = 'walk' THEN e.miles ELSE 0 END) AS walk,
             SUM(CASE WHEN e.category = 'ruck' THEN e.miles ELSE 0 END) AS ruck,
             SUM(CASE WHEN e.category = 'bike' THEN e.miles / 3 ELSE 0 END) AS bike,
-            SUM(CASE WHEN e.category = 'swim' THEN e.miles * 4 ELSE 0 END) AS swim
+            SUM(CASE WHEN e.category = 'swim' THEN e.miles * 4 ELSE 0 END) AS swim,
+            SUM(CASE WHEN e.category = 'row' THEN e.miles ELSE 0 END) AS "row"
      FROM miles_entries e
      JOIN people p ON p.id = e.person_id
      WHERE e.deleted_at IS NULL AND e.activity_date BETWEEN ? AND ?
@@ -1159,8 +1161,9 @@ async function milesSummary(ctx, url) {
       ruck: round2(row.ruck),
       bike: round2(row.bike),
       swim: round2(row.swim),
+      row: round2(row.row),
     };
-    person.total = round2(person.run + person.walk + person.ruck + person.bike + person.swim);
+    person.total = round2(person.run + person.walk + person.ruck + person.bike + person.swim + person.row);
     return person;
   });
   return json({ year, people });
