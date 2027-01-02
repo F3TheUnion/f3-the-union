@@ -19,8 +19,8 @@
     th { background: #d9e3f7; color: #1f3b6d; }
     .entry { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: end; }
     .entry label { display: grid; gap: 0.35rem; margin: 0; font-weight: 700; }
-    .entry input, .entry select, .entry button { font: inherit; box-sizing: border-box; min-height: 2.75rem; margin: 0; border-radius: 4px; }
-    .entry input, .entry select { width: 12rem; padding: 0.5rem 0.6rem; border: 1px solid #cfd6e5; }
+    .entry select, .entry button { font: inherit; box-sizing: border-box; min-height: 2.75rem; margin: 0; border-radius: 4px; }
+    .entry select { width: 12rem; padding: 0.5rem 0.6rem; border: 1px solid #cfd6e5; }
     .entry button { border: 0; background: #1f3b6d; color: #fff; padding: 0.5rem 1.4rem; font-weight: 800; cursor: pointer; }
     .entry button:disabled { opacity: 0.5; cursor: default; }
     .status { min-height: 1.4rem; margin: 0.8rem 0 0; font-weight: 700; }
@@ -33,20 +33,19 @@
   <h1>hundo4hundo</h1>
 
   <section class="panel">
+    <form id="form" class="entry">
+      <label><span id="date"></span> <select id="pax" aria-describedby="date" aria-label="PAX" disabled></select></label>
+      <button id="complete" type="submit" disabled>Complete</button>
+    </form>
+    <p id="status" class="status" role="status"></p>
+  </section>
+
+  <section class="panel">
     <h2>Still active: <span id="count"></span></h2>
     <table>
       <thead><tr><th>PAX</th><th>Last Date</th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
-  </section>
-
-  <section class="panel">
-    <form id="form" class="entry">
-      <label>PAX <select id="pax" disabled></select></label>
-      <label>Date <input id="date" type="date" required disabled /></label>
-      <button id="complete" type="submit" disabled>Complete</button>
-    </form>
-    <p id="status" class="status" role="status"></p>
   </section>
 
   </main>
@@ -108,7 +107,7 @@
       if (pick) $('pax').value = pick;
       else $('pax').selectedIndex = -1;
       $('pax').disabled = !choices.length;
-      $('date').value = data.lastDay < data.startDate ? data.startDate : data.lastDay;
+      $('date').textContent = pretty(data.lastDay < data.startDate ? data.startDate : data.lastDay);
       showDate();
     }
 
