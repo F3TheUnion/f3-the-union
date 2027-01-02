@@ -12,11 +12,11 @@
     body { max-width: 900px; }
     main { padding: 1rem; }
     h1 { margin: 0; text-transform: none; }
-    h2 { margin-top: 0; }
     .panel { border: 1px solid #d7dce8; border-radius: 6px; padding: 1rem; margin: 1rem 0; background: #fff; }
     table { width: 100%; border-collapse: collapse; }
     th, td { border: 1px solid #d7dce8; padding: 0.45rem 0.6rem; text-align: left; }
     th { background: #d9e3f7; color: #1f3b6d; }
+    tr.out td { background: #e3e3e3; color: #595959; }
     .entry { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: end; }
     .entry label { display: grid; gap: 0.35rem; margin: 0; font-weight: 700; }
     .entry select, .entry button { font: inherit; box-sizing: border-box; min-height: 2.75rem; margin: 0; border-radius: 4px; }
@@ -41,7 +41,6 @@
   </section>
 
   <section class="panel">
-    <h2>Still active: <span id="count"></span></h2>
     <table>
       <thead><tr><th>PAX</th><th>Last Date</th></tr></thead>
       <tbody id="rows"></tbody>
@@ -92,9 +91,9 @@
     function render(data) {
       state = data;
       const active = data.pax.filter((p) => p.active);
-      $('count').textContent = active.length;
       $('rows').replaceChildren(...data.pax.map((p) => {
         const row = document.createElement('tr');
+        row.classList.toggle('out', !p.active);
         row.insertCell().textContent = p.name;
         row.insertCell().textContent = pretty(p.lastDate);
         return row;
