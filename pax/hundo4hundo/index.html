@@ -72,16 +72,21 @@
     }
 
     function selected() {
-      return state.pax.find((p) => p.id === $('pax').value) || state.me;
+      return state.pax.find((p) => p.id === $('pax').value);
     }
 
     function showDate() {
-      const { nextDay } = selected();
+      const pax = selected();
+      if (!pax) {
+        $('complete').disabled = true;
+        setStatus('');
+        return;
+      }
+      const { nextDay } = pax;
       const date = state.lastDay;
       $('complete').disabled = date < state.startDate || date !== nextDay;
       if (date < state.startDate) setStatus(`Starts ${pretty(state.startDate)}.`);
       else if (date < nextDay) setStatus(`${pretty(date)} is complete.`);
-      else if (date > nextDay) setStatus(`Out: ${pretty(nextDay)} was missed.`);
       else setStatus('');
     }
 
@@ -96,10 +101,13 @@
         return row;
       }));
       const keep = $('pax').value;
-      const choices = [data.me, ...active.filter((p) => p.id !== data.me.id).sort((a, b) => a.name.localeCompare(b.name))];
+      // Active means he has posted every day through yesterday.
+      const choices = [...active].sort((a, b) => a.name.localeCompare(b.name));
       $('pax').replaceChildren(...choices.map((p) => new Option(p.name, p.id)));
-      if (choices.some((p) => p.id === keep)) $('pax').value = keep;
-      $('pax').disabled = false;
+      const pick = [keep, data.me.id].find((id) => choices.some((p) => p.id === id));
+      if (pick) $('pax').value = pick;
+      else $('pax').selectedIndex = -1;
+      $('pax').disabled = !choices.length;
       $('date').value = data.lastDay < data.startDate ? data.startDate : data.lastDay;
       showDate();
     }
