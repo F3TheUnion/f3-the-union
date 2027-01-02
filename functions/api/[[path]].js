@@ -1725,7 +1725,7 @@ const KOG_BLACKOPS_AO = 'blackops';
 const KOG_CAPS = { attendance: 3, prework: 2 };
 const KOG_KINDS = new Set(['prework', 'fng', 'bonus']);
 
-// hundo4hundo: every day of 2027, completed in order.
+// hundo4hundo: every day of 2027, entered on the day itself. Miss one and you are out.
 const HUNDO_START = '2027-01-01';
 const HUNDO_END = '2027-12-31';
 
@@ -1733,11 +1733,10 @@ function hundoDayNumber(ymd) {
   return Math.round((Date.parse(`${ymd}T00:00:00Z`) - Date.parse(`${HUNDO_START}T00:00:00Z`)) / DAY_MS) + 1;
 }
 
-// Days a man must have done to be active. Today and yesterday are not held against
-// anyone, so there is time to enter them.
+// Days a man must have done to be active: every day through yesterday.
 function hundoDaysNeeded() {
-  const graceDay = addDaysYmd(easternTodayYmd(), -2);
-  return Math.max(1, hundoDayNumber(graceDay < HUNDO_END ? graceDay : HUNDO_END));
+  const yesterday = addDaysYmd(easternTodayYmd(), -1);
+  return Math.max(1, hundoDayNumber(yesterday < HUNDO_END ? yesterday : HUNDO_END));
 }
 
 async function hundoDayCount(ctx, personId) {
@@ -1778,10 +1777,10 @@ async function completeHundoDay(ctx, person) {
   const date = requireDate(input.date);
   const pax = input.personId && input.personId !== person.id ? await getActivePerson(ctx, input.personId) : person;
   if (date < HUNDO_START || date > HUNDO_END) throw new ApiError('VALIDATION_ERROR', 'Pick a date in 2027.');
-  if (date > easternTodayYmd()) throw new ApiError('VALIDATION_ERROR', 'That day has not happened yet.');
-  // Anyone can mark a day for a man who is still active; a man who is behind catches himself up.
+  if (date !== easternTodayYmd()) throw new ApiError('VALIDATION_ERROR', 'You can only complete today. Reload the page.');
+  // Anyone can mark today for a man who is still active.
   if (pax.id !== person.id && (await hundoDayCount(ctx, pax.id)) < hundoDaysNeeded()) {
-    throw new ApiError('VALIDATION_ERROR', `${pax.f3_name} is not active, so only he can enter his days.`);
+    throw new ApiError('VALIDATION_ERROR', `${pax.f3_name} is not active.`);
   }
   // The count check and the insert are one statement, so a day can never be skipped.
   const result = await ctx.env.DB.prepare(
@@ -1792,7 +1791,7 @@ async function completeHundoDay(ctx, person) {
     const n = await hundoDayCount(ctx, pax.id);
     // Already completed (a double tap, say) is fine; a gap is not.
     if (n < hundoDayNumber(date)) {
-      throw new ApiError('VALIDATION_ERROR', `Complete ${addDaysYmd(HUNDO_START, n)} first.`);
+      throw new ApiError('VALIDATION_ERROR', `Out: ${addDaysYmd(HUNDO_START, n)} was missed.`);
     }
   }
   return await getHundo(ctx, person);

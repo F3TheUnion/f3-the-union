@@ -77,13 +77,11 @@
 
     function showDate() {
       const { nextDay } = selected();
-      const date = $('date').value;
-      const inRange = date >= state.startDate && date <= state.lastDay;
-      $('complete').disabled = !inRange || date !== nextDay;
-      if (state.lastDay < state.startDate) setStatus(`Starts ${pretty(state.startDate)}.`);
-      else if (!inRange) setStatus(date ? `Pick a date from ${pretty(state.startDate)} to ${pretty(state.lastDay)}.` : '');
+      const date = state.lastDay;
+      $('complete').disabled = date < state.startDate || date !== nextDay;
+      if (date < state.startDate) setStatus(`Starts ${pretty(state.startDate)}.`);
       else if (date < nextDay) setStatus(`${pretty(date)} is complete.`);
-      else if (date > nextDay) setStatus(`Complete ${pretty(nextDay)} first.`);
+      else if (date > nextDay) setStatus(`Out: ${pretty(nextDay)} was missed.`);
       else setStatus('');
     }
 
@@ -102,29 +100,29 @@
       $('pax').replaceChildren(...choices.map((p) => new Option(p.name, p.id)));
       if (choices.some((p) => p.id === keep)) $('pax').value = keep;
       $('pax').disabled = false;
-      const started = data.lastDay >= data.startDate;
-      $('date').disabled = !started;
-      $('date').min = data.startDate;
-      $('date').max = started ? data.lastDay : data.startDate;
-      if (!$('date').value) $('date').value = started ? data.lastDay : data.startDate;
+      $('date').value = data.lastDay < data.startDate ? data.startDate : data.lastDay;
       showDate();
     }
 
-    $('date').addEventListener('input', showDate);
     $('pax').addEventListener('change', showDate);
 
     $('form').addEventListener('submit', async (event) => {
       event.preventDefault();
       $('complete').disabled = true;
       try {
-        render(await api('/hundo/complete', { method: 'POST', body: JSON.stringify({ personId: $('pax').value, date: $('date').value }) }));
+        render(await api('/hundo/complete', { method: 'POST', body: JSON.stringify({ personId: $('pax').value, date: state.lastDay }) }));
       } catch (err) {
         $('complete').disabled = false;
         setStatus(err.message, true);
       }
     });
 
-    api('/hundo').then(render).catch((err) => setStatus(err.message, true));
+    function load() {
+      api('/hundo').then(render).catch((err) => setStatus(err.message, true));
+    }
+    load();
+    // A page left open overnight moves on to the new day.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
   </script>
 </body>
 </html>
